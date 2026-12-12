@@ -10,10 +10,19 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from hypothesis import settings as _hyp
 from PIL import Image
 
 from argus_quarry.config import QuarryConfig
 from argus_quarry.models import SourceRecord
+
+# Property tests (hypothesis): CI runs a fixed set of examples, so a red run is the same run on a re-try and a
+# green one doesn't hide a flake behind luck; a local run explores new ones. HYPOTHESIS_PROFILE=deep hunts
+# (thousands of examples per test) when the licence gate, a URL or path check or the ingest lifecycle changes.
+_hyp.register_profile("ci", derandomize=True, deadline=None, print_blob=True, database=None)
+_hyp.register_profile("dev", deadline=None)
+_hyp.register_profile("deep", deadline=None, max_examples=3000)
+_hyp.load_profile(os.environ.get("HYPOTHESIS_PROFILE") or ("ci" if os.environ.get("CI") else "dev"))
 
 
 @pytest.fixture(autouse=True)

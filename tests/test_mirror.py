@@ -249,6 +249,22 @@ def test_index_build_maps_flickr_urls_to_member_ranges(mirror_env, images):
     assert mirror.status()["members"] == 3
 
 
+def test_an_index_row_naming_no_bytes_is_no_fallback(mirror_env, images):
+    """A row with no span (a damaged index) is skipped like a URL the mirror lacks: never a URL without a range."""
+    import duckdb
+
+    cfg, hub = mirror_env
+    mirror = MegalithMirror(cfg)
+    with _net(cfg, hub) as net:
+        mirror.build(net)
+    with duckdb.connect(str(mirror.db_path)) as con:
+        con.execute('UPDATE members SET size = 0, "offset" = 0 WHERE url = ?', [_flickr("9001")])
+        con.execute('UPDATE members SET "offset" = -512 WHERE url = ?', [_flickr("9002")])
+    found = mirror.lookup([_flickr(p) for p in images])
+    assert set(found) == {_flickr("9003")}
+    assert all(split_byte_range(url)[1] is not None for url in found.values())
+
+
 def test_index_build_resumes_and_skips_scanned_shards(mirror_env):
     cfg, hub = mirror_env
     mirror = MegalithMirror(cfg)
