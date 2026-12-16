@@ -2,7 +2,88 @@
  "version": 1,
  "tools": {
   "ruff": "0.15.16",
-  "semgrep": "1.180.0"
+  "semgrep": "1.188.0",
+  "pyyaml": "6.0.4"
  },
- "entries": []
+ "rules": [
+  "admin-fail-open",
+  "agent-instruction-owners",
+  "agpl-import",
+  "blocking-in-async",
+  "compose-loopback",
+  "cortex-copy",
+  "cortex-fs-copy",
+  "data-path-join",
+  "dockerfile-user-copy",
+  "entrypoints-on-top",
+  "handler-scans-all",
+  "handrolled-health",
+  "missing-timeout",
+  "model-call-bypass",
+  "peer-url-fallback",
+  "predictable-tmp",
+  "request-path-to-fs",
+  "request-url-outbound",
+  "service-peer-label",
+  "sibling-checkout-read",
+  "silent-except",
+  "token-compare",
+  "urllib-scheme-allowlist"
+ ],
+ "entries": [
+  {
+   "rule": "agent-instruction-owners",
+   "path": ".cursor/rules/agent-coding-packs.mdc",
+   "text": "---",
+   "count": 1
+  },
+  {
+   "rule": "agent-instruction-owners",
+   "path": "AGENTS.md",
+   "text": "<!-- ai-audit:agent-packs:start -->",
+   "count": 1
+  },
+  {
+   "rule": "data-path-join",
+   "path": "scripts/film_digital_set.py",
+   "text": "if not dest.exists():",
+   "count": 1
+  },
+  {
+   "rule": "data-path-join",
+   "path": "scripts/film_digital_set.py",
+   "text": "shutil.copy(args.thumbs / f\"{i}.jpg\", args.out / \"img\" / f\"{i}.jpg\")",
+   "count": 2
+  },
+  {
+   "rule": "data-path-join",
+   "path": "scripts/film_digital_set.py",
+   "text": "with Image.open(io.BytesIO(dest.read_bytes())) as im:",
+   "count": 1
+  },
+  {
+   "rule": "data-path-join",
+   "path": "src/argus_quarry/store.py",
+   "text": "if old.exists() and not new.exists():",
+   "count": 2
+  },
+  {
+   "rule": "data-path-join",
+   "path": "src/argus_quarry/store.py",
+   "text": "new.parent.mkdir(parents=True, exist_ok=True)",
+   "count": 1
+  },
+  {
+   "rule": "data-path-join",
+   "path": "src/argus_quarry/store.py",
+   "text": "old.replace(new)",
+   "count": 2
+  },
+  {
+   "rule": "entrypoints-on-top",
+   "path": "src/argus_quarry/cli.py",
+   "text": "\"\"\"argus-quarry CLI (Typer): run / fetch / export / list / stats / verify / subjects / serve / archives.",
+   "count": 1
+  }
+ ]
 }
