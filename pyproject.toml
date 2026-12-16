@@ -37,7 +37,7 @@ dependencies = [
     "Pillow>=10.0",
     "PyYAML>=6.0",
     # The suite's shared Provenance shape, written into each export sidecar (argus-cortex#31).
-    "argus-cortex>=0.20,<0.21",
+    "argus-cortex>=0.22.0,<0.23",
 ]
 
 [project.optional-dependencies]
@@ -46,7 +46,7 @@ cli = ["typer>=0.12", "rich>=13.0"]
 phash = ["ImageHash>=4.3"]
 # Read-only provenance API — `argus-quarry serve` (see DESIGN.md section 9).
 # cortex's `server` extra is what `argus_cortex.service.install_health` (GET /health) needs.
-server = ["fastapi>=0.110", "uvicorn>=0.27", "argus-cortex[server]>=0.20,<0.21"]
+server = ["fastapi>=0.110", "uvicorn>=0.27", "argus-cortex[server]>=0.22.0,<0.23"]
 # Search + slice large public-domain metadata archives (PD12M, Megalith-10m) —
 # `argus-quarry archives …` and the server's /archives routes.
 archives = ["duckdb>=1.1"]
@@ -61,13 +61,13 @@ all = [
     "ImageHash>=4.3",
     "fastapi>=0.110",
     "uvicorn>=0.27",
-    "argus-cortex[server]>=0.20,<0.21",
+    "argus-cortex[server]>=0.22.0,<0.23",
     "duckdb>=1.1",
     "faiss-cpu>=1.8",
     "numpy>=1.26",
 ]
 # fastapi is here so the server tests run (they importorskip it otherwise).
-dev = ["pytest>=8.0", "ruff>=0.5", "ImageHash>=4.3", "fastapi>=0.110", "argus-cortex[server]>=0.20,<0.21", "httpx2>=2.7", "duckdb>=1.1", "faiss-cpu>=1.8", "numpy>=1.26"]
+dev = ["pytest>=8.0", "ruff>=0.5", "ImageHash>=4.3", "fastapi>=0.110", "argus-cortex[server]>=0.22.0,<0.23", "httpx2>=2.7", "duckdb>=1.1", "faiss-cpu>=1.8", "numpy>=1.26"]
 
 [project.scripts]
 argus-quarry = "argus_quarry.cli:app"
