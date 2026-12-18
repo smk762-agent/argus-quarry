@@ -107,8 +107,12 @@ class NetClient:
             try:
                 resp = self._client.get(url, params=params)
                 if resp.status_code in _TRANSIENT_STATUS:
+                    last_exc = httpx.HTTPStatusError(
+                        f"transient HTTP {resp.status_code} for {url}", request=resp.request, response=resp
+                    )
                     logger.warning("http_transient", url=url, status=resp.status_code, attempt=attempt)
-                    self._sleep_backoff(attempt)
+                    if attempt + 1 < self.config.max_retries:
+                        self._sleep_backoff(attempt)
                     continue
                 if resp.status_code in GONE_STATUS:
                     raise RemoteGone(url, resp.status_code)
@@ -117,7 +121,8 @@ class NetClient:
             except httpx.TransportError as exc:
                 last_exc = exc
                 logger.warning("http_error", url=url, error=str(exc), attempt=attempt)
-                self._sleep_backoff(attempt)
+                if attempt + 1 < self.config.max_retries:
+                    self._sleep_backoff(attempt)
         raise RuntimeError(f"GET {url} failed after {self.config.max_retries} attempts") from last_exc
 
     def get_text(self, url: str, *, params: dict | None = None, source: str = "default") -> str:
@@ -152,12 +157,21 @@ class NetClient:
             if span is not None:
                 first, last = span
                 if have > last - first + 1:  # a stale .part longer than the span: start over
-                    part.unlink()
+                    _discard_part(part, validator_file)
                     have = 0
                 elif have == last - first + 1:  # finished before an interrupted rename: a Range would 416
                     part.replace(dest)
+                    validator_file.unlink(missing_ok=True)
                     return DownloadResult(path=dest, size=have, resumed=True)
+                # Resume only a partial whose identity was recorded: If-Range makes a changed
+                # shard answer 200 (restart) instead of splicing old prefix bytes onto new ones.
+                validator = _read_validator(validator_file) if have else None
+                if have and validator is None:
+                    _discard_part(part, validator_file)
+                    have = 0
                 headers = {"Range": f"bytes={first + have}-{last}", **_IDENTITY}
+                if have and validator:
+                    headers["If-Range"] = validator
             else:
                 # Resume only a partial whose identity was recorded: If-Range makes a changed
                 # resource answer 200 (start over) instead of splicing two byte streams together.
@@ -170,8 +184,12 @@ class NetClient:
             try:
                 with self._client.stream("GET", url, headers=headers) as resp:
                     if resp.status_code in _TRANSIENT_STATUS:
+                        last_exc = httpx.HTTPStatusError(
+                            f"transient HTTP {resp.status_code} for {url}", request=resp.request, response=resp
+                        )
                         logger.warning("download_transient", url=url, status=resp.status_code, attempt=attempt)
-                        self._sleep_backoff(attempt)
+                        if attempt + 1 < self.config.max_retries:
+                            self._sleep_backoff(attempt)
                         continue
                     if resp.status_code in GONE_STATUS:
                         raise RemoteGone(url, resp.status_code)
@@ -184,7 +202,27 @@ class NetClient:
                             f"server applied Content-Encoding {resp.headers['content-encoding']!r} to a byte range"
                         )
                     if span is not None:
-                        _check_span(resp, span[0] + have, span[1])
+                        if have and resp.status_code == 200:
+                            # If-Range found a changed shard: discard the partial without streaming the 200 body.
+                            _discard_part(part, validator_file)
+                            raise httpx.TransportError(
+                                f"If-Range mismatch (200) resuming {url} at {have} bytes: restarting from 0"
+                            )
+                        if have and resp.status_code == 416:
+                            _discard_part(part, validator_file)
+                        try:
+                            _check_span(resp, span[0] + have, span[1])
+                        except httpx.TransportError:
+                            if have:
+                                _discard_part(part, validator_file)
+                            raise
+                        if have and resp.status_code == 206 and validator:
+                            resp_val = _response_validator(resp)
+                            if resp_val is not None and resp_val != validator:
+                                _discard_part(part, validator_file)
+                                raise httpx.TransportError(
+                                    f"validator changed ({validator!r} -> {resp_val!r}) resuming {url}: restarting from 0"
+                                )
                     elif have and resp.status_code == 416:
                         # Nothing past `have`: the .part is whole if the server's total says so (an
                         # interrupted rename); otherwise it is not this resource's prefix.
@@ -206,7 +244,7 @@ class NetClient:
                             _discard_part(part, validator_file)  # not our offset: never append it
                             raise
                     resp.raise_for_status()
-                    if not have and span is None:
+                    if not have:
                         if encoded:  # decoded bytes on disk: their count is no Range offset, so never resume
                             validator_file.unlink(missing_ok=True)
                         else:
@@ -232,7 +270,8 @@ class NetClient:
             except (httpx.TransportError, httpx.HTTPStatusError) as exc:
                 last_exc = exc
                 logger.warning("download_error", url=url, error=str(exc), attempt=attempt)
-                self._sleep_backoff(attempt)
+                if attempt + 1 < self.config.max_retries:
+                    self._sleep_backoff(attempt)
         raise RuntimeError(f"download {url} failed after {self.config.max_retries} attempts") from last_exc
 
     def read_range(self, url: str, start: int, length: int, *, source: str = "default") -> bytes:
@@ -249,8 +288,12 @@ class NetClient:
                 headers = {"Range": f"bytes={start}-{start + length - 1}", **_IDENTITY}
                 with self._client.stream("GET", url, headers=headers) as resp:
                     if resp.status_code in _TRANSIENT_STATUS:
+                        last_exc = httpx.HTTPStatusError(
+                            f"transient HTTP {resp.status_code} for {url}", request=resp.request, response=resp
+                        )
                         logger.warning("range_transient", url=url, status=resp.status_code, attempt=attempt)
-                        self._sleep_backoff(attempt)
+                        if attempt + 1 < self.config.max_retries:
+                            self._sleep_backoff(attempt)
                         continue
                     if resp.status_code == 416:  # starts past the end of the file
                         return b""
@@ -273,7 +316,8 @@ class NetClient:
             except (httpx.TransportError, httpx.HTTPStatusError) as exc:
                 last_exc = exc
                 logger.warning("range_error", url=url, error=str(exc), attempt=attempt)
-                self._sleep_backoff(attempt)
+                if attempt + 1 < self.config.max_retries:
+                    self._sleep_backoff(attempt)
         raise RuntimeError(f"range read {url} failed after {self.config.max_retries} attempts") from last_exc
 
     def resolve_redirect(self, url: str, *, source: str = "default") -> str:
@@ -288,8 +332,12 @@ class NetClient:
             try:
                 resp = self._client.head(url, follow_redirects=False)
                 if resp.status_code in _TRANSIENT_STATUS:
+                    last_exc = httpx.HTTPStatusError(
+                        f"transient HTTP {resp.status_code} for {url}", request=resp.request, response=resp
+                    )
                     logger.warning("resolve_transient", url=url, status=resp.status_code, attempt=attempt)
-                    self._sleep_backoff(attempt)
+                    if attempt + 1 < self.config.max_retries:
+                        self._sleep_backoff(attempt)
                     continue
                 if resp.status_code in GONE_STATUS:
                     raise RemoteGone(url, resp.status_code)
@@ -300,7 +348,8 @@ class NetClient:
             except (httpx.TransportError, httpx.HTTPStatusError) as exc:
                 last_exc = exc
                 logger.warning("resolve_error", url=url, error=str(exc), attempt=attempt)
-                self._sleep_backoff(attempt)
+                if attempt + 1 < self.config.max_retries:
+                    self._sleep_backoff(attempt)
         raise RuntimeError(f"resolve {url} failed after {self.config.max_retries} attempts") from last_exc
 
 
@@ -349,10 +398,17 @@ def part_validator_path(dest: Path) -> Path:
     return dest.with_suffix(dest.suffix + ".part.validator")
 
 
+def _response_validator(resp: httpx.Response) -> str | None:
+    """Strong ETag (``If-Range`` refuses weak ones) or else Last-Modified, if any."""
+    etag = resp.headers.get("etag")
+    if etag and not etag.startswith("W/"):
+        return etag
+    return resp.headers.get("last-modified")
+
+
 def _write_validator(path: Path, resp: httpx.Response) -> None:
     """Record a strong ETag (``If-Range`` refuses weak ones) or else Last-Modified, if any."""
-    etag = resp.headers.get("etag")
-    value = etag if etag and not etag.startswith("W/") else resp.headers.get("last-modified")
+    value = _response_validator(resp)
     if value:
         path.write_text(value)
     else:

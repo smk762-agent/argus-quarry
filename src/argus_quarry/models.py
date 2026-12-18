@@ -230,11 +230,25 @@ class Alternate(BaseModel):
     remote_url: str
     #: Rate-limit bucket for this host (``NetClient`` paces each source separately).
     rate_source: str
+    #: Expected SHA-256 hex digest of the bytes this mirror serves, verified before decoding/landing.
+    expected_sha256: str | None = None
 
     @field_validator("remote_url")
     @classmethod
     def _fetchable(cls, v: str) -> str:
         return fetchable_url(v)
+
+    @field_validator("expected_sha256")
+    @classmethod
+    def _sha256_hex(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        s = v.strip().lower()
+        if not s:
+            return None
+        if not re.fullmatch(r"[0-9a-f]{64}", s):
+            raise ValueError(f"expected_sha256 must be a 64-character hex SHA-256 digest, got {v[:32]!r}")
+        return s
 
 
 class SourceRecord(BaseModel):

@@ -396,11 +396,15 @@ Next.js frontend, so:
   "HTTP server"). The CLI's `archives fetch` runs locally and needs none.
 - **Megalith mirror (2026-11, #16):** Flickr photos deleted since Megalith was
   built return 404/410. `archives mirror-index` records where each image sits
-  in the Drawthings mirror's tar shards, and ingest falls back to a byte-range read
-  of that member. The fallback is source-independent (`SourceRecord.alternates`),
-  and `fetched_from` names the mirror that served the bytes. `remote_url` is never
-  rewritten: it stays the full-resolution primary and the resume key, so resume
-  doesn't depend on the mirror index or its pinned revision.
+  in the Drawthings mirror's tar shards along with the `sha256` recorded in
+  `drawthings/*.parquet`, and ingest falls back to a byte-range read of that
+  member. Before decoding or landing, ingest checks the mirror bytes against the
+  recorded `expected_sha256` and discards and fails on any mismatch rather than
+  landing unverified bytes under the primary's provenance. The fallback is
+  source-independent (`SourceRecord.alternates`), and `fetched_from` names the
+  mirror that served the bytes. `remote_url` is never rewritten: it stays the
+  full-resolution primary and the resume key, so resume doesn't depend on the
+  mirror index or its pinned revision.
   *2026-12:* a primary's 403 (owner made it private or restricted it) blocks every
   mirror, and `prefer_mirror` asks the primary first with a `HEAD`, so a re-host
   never overrides an owner's withdrawal.
@@ -411,6 +415,9 @@ Next.js frontend, so:
   `items.pos` maps a hit back to its item. It is the row in the metadata files
   concatenated in sorted-filename order, which matches the embeddings: on 88
   sampled rows, caption↔image cosine was 0.27 aligned against 0.09 one row off.
+  Every vector build records the item id at 64 evenly spaced anchor rows, and
+  every ranked query verifies both the total row count and those anchors against
+  `items`, failing closed with `ArchiveUnavailable` if metadata shifted.
   Filters run inside the vector search as a FAISS bitmap selector, so ranking
   never post-filters a page empty. The text tower is an optional, lazy extra
   (`[search]`) so the default install stays torch-free. No sibling serves CLIP

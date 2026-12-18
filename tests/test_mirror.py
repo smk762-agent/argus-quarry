@@ -525,12 +525,12 @@ def test_offsets_with_no_revision_marker_are_rescanned(mirror_env):
 
 
 def _pax(key: str, value: str) -> bytes:
-    body = f" {key}={value}\n"
+    body = f" {key}={value}\n".encode()
     # The length field counts its own digits, so settle it: 98 bytes of body is 101 in all, not 100.
     n = len(body)
     while n != len(body) + len(str(n)):
         n = len(body) + len(str(n))
-    return f"{n}{body}".encode()
+    return f"{n}".encode() + body
 
 
 @pytest.mark.parametrize("body_len", [7, 8, 9, 96, 97, 98, 99, 995, 996, 997, 998, 999])
@@ -587,3 +587,81 @@ def test_pax_records_refuse_bytes_that_are_not_utf8():
     record = str(len(body) + 2).encode() + body
     with pytest.raises(ValueError):
         _pax_records(record)
+
+
+@pytest.mark.parametrize("value", ["José.jpg", "é" * 4, "é" * 45])
+def test_pax_helper_counts_utf8_bytes_for_non_ascii_values(value):
+    from argus_quarry.archives.mirror import _pax_records
+
+    record = _pax("path", value)
+    length, _, _ = record.partition(b" ")
+    assert int(length) == len(record)
+    assert _pax_records(record) == {"path": value}
+
+
+def test_same_stem_members_in_one_shard_are_excluded_not_mapped_arbitrarily(mirror_env, images):
+    cfg, hub = mirror_env
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w", format=tarfile.PAX_FORMAT) as tar:
+        for name, data in (
+            ("000000001.jpg", images["9001"]),
+            ("000000001.png", images["9003"]),
+            ("000000002.jpg", images["9002"]),
+        ):
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    hub.shards["00000"] = buf.getvalue()
+    mirror = MegalithMirror(cfg)
+    with _net(cfg, hub) as net:
+        mirror.build(net, shards=["00000"])
+    found = mirror.lookup([_flickr("9001"), _flickr("9002")])
+    assert _flickr("9001") not in found and _flickr("9002") in found
+    # Even if a .tsv contains duplicate (shard, key) rows directly, consolidate excludes them.
+    (mirror.shards_dir / "00000.tsv").write_text(
+        "key\toffset\tsize\n000000001\t512\t100\n000000001\t1024\t100\n000000002\t2048\t100\n"
+    )
+    mirror.consolidate()
+    found_after = mirror.lookup([_flickr("9001"), _flickr("9002")])
+    assert _flickr("9001") not in found_after and _flickr("9002") in found_after
+
+
+def test_mirror_fallback_refuses_bytes_whose_sha256_disagrees_with_metadata(mirror_env, images):
+    import hashlib
+
+    cfg, hub = mirror_env
+    root = cfg.archive_dirs["megalith"]
+    _write_parquet(
+        root / "drawthings" / "00000.parquet",
+        [
+            {
+                "url": _flickr("9001"),
+                "key": "000000001",
+                "status": "success",
+                "width": 48,
+                "height": 48,
+                "sha256": hashlib.sha256(images["9001"]).hexdigest(),
+            },
+            {
+                "url": _flickr("9002"),
+                "key": "000000002",
+                "status": "success",
+                "width": 48,
+                "height": 48,
+                "sha256": hashlib.sha256(b"different-licensed-photo").hexdigest(),
+            },
+        ],
+    )
+    with _net(cfg, hub) as net:
+        MegalithMirror(cfg).build(net, shards=["00000"])
+    hub.flickr.update({_flickr("9001"): 410, _flickr("9002"): 404, _flickr("9003"): 404, _flickr("9004"): 404})
+    spec = SliceSpec(archive="megalith", category="setting", subject="streets", limit=10)
+    with ProvenanceStore(cfg.db_path) as store, _net(cfg, hub) as net:
+        engine = IngestEngine(cfg, store, net)
+        outcomes = {rec.remote_url: engine.ingest_record(rec) for rec in get_archive("megalith", cfg).records(spec)}
+    assert outcomes[_flickr("9001")].status == "complete"
+    assert outcomes[_flickr("9001")].fetched_from.startswith(shard_url(REV, "00000") + "#bytes=")
+    assert outcomes[_flickr("9002")].status == "failed"
+    assert "sha256 mismatch" in outcomes[_flickr("9002")].reason
+    folder = cfg.images_dir / "setting" / "streets"
+    assert [p.name for p in folder.iterdir()] == [outcomes[_flickr("9001")].filename]

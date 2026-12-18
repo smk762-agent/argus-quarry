@@ -474,6 +474,9 @@ class Archive(ABC):
             n, distinct = con.execute("SELECT count(*), count(DISTINCT id) FROM items").fetchone()
             if distinct != n:
                 logger.warning("archive_duplicate_ids", archive=self.name, rows=n, distinct=distinct)
+                raise ArchiveUnavailable(
+                    f"{self.name}: duplicate item ids in metadata ({n:,} rows, {distinct:,} distinct)"
+                )
             built = True
         except duckdb.Error as exc:
             raise ArchiveUnavailable(f"{self.name}: index build failed: {exc}") from exc
