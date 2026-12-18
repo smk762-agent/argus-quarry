@@ -208,7 +208,12 @@ def test_only_ingest_applies_licence_policy():
     import argus_quarry
 
     pkg = Path(argus_quarry.__file__).parent
-    for path in [*(pkg / "downloaders").rglob("*.py"), *(pkg / "archives").rglob("*.py")]:
+    roots = [pkg / "downloaders", pkg / "archives"]
+    for root in roots:
+        assert root.is_dir(), root
+    files = [*(roots[0]).rglob("*.py"), *(roots[1]).rglob("*.py")]
+    assert files, "the licence-gate scan found no downloader or archive modules"
+    for path in files:
         assert not _licence_gate_names(path.read_text()), f"{path.relative_to(pkg)} applies licence policy"
 
 

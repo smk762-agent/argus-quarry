@@ -396,11 +396,15 @@ Next.js frontend, so:
   "HTTP server"). The CLI's `archives fetch` runs locally and needs none.
 - **Megalith mirror (2026-11, #16):** Flickr photos deleted since Megalith was
   built return 404/410. `archives mirror-index` records where each image sits
-  in the Drawthings mirror's tar shards, and ingest falls back to a byte-range read
-  of that member. The fallback is source-independent (`SourceRecord.alternates`),
-  and `fetched_from` names the mirror that served the bytes. `remote_url` is never
-  rewritten: it stays the full-resolution primary and the resume key, so resume
-  doesn't depend on the mirror index or its pinned revision.
+  in the Drawthings mirror's tar shards along with the `sha256` recorded in
+  `drawthings/*.parquet`, and ingest falls back to a byte-range read of that
+  member. Before decoding or landing, ingest checks the mirror bytes against the
+  recorded `expected_sha256` and discards and fails on any mismatch rather than
+  landing unverified bytes under the primary's provenance. The fallback is
+  source-independent (`SourceRecord.alternates`), and `fetched_from` names the
+  mirror that served the bytes. `remote_url` is never rewritten: it stays the
+  full-resolution primary and the resume key, so resume doesn't depend on the
+  mirror index or its pinned revision.
   *2026-12:* a primary's 403 (owner made it private or restricted it) blocks every
   mirror, and `prefer_mirror` asks the primary first with a `HEAD`, so a re-host
   never overrides an owner's withdrawal.
@@ -411,6 +415,9 @@ Next.js frontend, so:
   `items.pos` maps a hit back to its item. It is the row in the metadata files
   concatenated in sorted-filename order, which matches the embeddings: on 88
   sampled rows, caption↔image cosine was 0.27 aligned against 0.09 one row off.
+  Every vector build records the item id at 64 evenly spaced anchor rows, and
+  every ranked query verifies both the total row count and those anchors against
+  `items`, failing closed with `ArchiveUnavailable` if metadata shifted.
   Filters run inside the vector search as a FAISS bitmap selector, so ranking
   never post-filters a page empty. The text tower is an optional, lazy extra
   (`[search]`) so the default install stays torch-free. No sibling serves CLIP
@@ -424,12 +431,14 @@ and never relocates files — so an unmigrated or absent pool reports `503`
 instead of being silently created or upgraded by a `GET`. It prefers a `mode=ro`
 URI (which tracks a live `fetch` through the WAL) and falls back to
 `immutable=1` only on a read-only *directory* where the `-shm` sidecar cannot be
-created, and only when no `-wal` exists for that mode to read past. That check is
-made once, at open: `immutable=1` takes no locks and sees no change, so it is
-safe only while the pool is quiescent. Run no `fetch` against a pool served this
-way (a writer with its own writable mount included): give the server a writable
-directory, so `mode=ro` tracks the writer through the WAL, or stop the server
-for the run. The server logs which mode it opened. The same
+created, and only when no `-wal` exists for that mode to read past. `immutable=1`
+takes no locks and sees no change, so the server re-checks the `-wal` on every
+request and drops the mode as soon as one appears, opening again through
+`open_readable`. It is safe only while the pool stays quiescent between those
+checks. Run no `fetch` against a pool served this way (a writer with its own
+writable mount included): give the server a writable directory, so `mode=ro`
+tracks the writer through the WAL, or stop the server for the run. The server
+logs which mode it opened. The same
 entry point backs the read-only CLI commands, so `stats` / `list` / `export` /
 `verify` work against a `:ro` `$QUARRY_HOME` too (issue #5).
 

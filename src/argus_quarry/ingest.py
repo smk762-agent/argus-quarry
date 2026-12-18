@@ -257,7 +257,7 @@ class IngestEngine:
                 self.store.set_status(photo_id, "failed")
                 logger.warning("primary_access_unknown", url=record.remote_url, error=str(exc))
                 return IngestOutcome(status="failed", photo_id=photo_id, reason=f"primary access unknown: {exc}")
-        for n, (url, rate_source) in enumerate(candidates, start=1):
+        for n, (url, rate_source, expected_sha256) in enumerate(candidates, start=1):
             # One temp file per candidate: a mirror must never resume another host's partial. The hash
             # only names the file (stable across versions so a partial resumes), never vouches for it.
             url_key = hashlib.sha1(url.encode(), usedforsecurity=False).hexdigest()
@@ -293,6 +293,24 @@ class IngestEngine:
                 self.store.set_status(photo_id, "failed")
                 logger.warning("download_failed", url=url, error=str(exc))
                 return IngestOutcome(status="failed", photo_id=photo_id, reason=str(exc))
+            if expected_sha256 is not None:
+                actual_sha256 = _sha256_file(tmp)
+                if actual_sha256 != expected_sha256:
+                    _discard_download(tmp)
+                    logger.warning(
+                        "mirror_sha256_mismatch",
+                        url=url,
+                        expected=expected_sha256,
+                        actual=actual_sha256,
+                    )
+                    if n < len(candidates):
+                        continue
+                    self.store.set_status(photo_id, "failed")
+                    return IngestOutcome(
+                        status="failed",
+                        photo_id=photo_id,
+                        reason=f"sha256 mismatch: expected {expected_sha256[:12]}, got {actual_sha256[:12]}",
+                    )
             fetched_from = url
             break
 
@@ -383,10 +401,10 @@ class IngestEngine:
         return IngestOutcome(status="failed", photo_id=photo_id, reason=f"restricted: HTTP 403 for {url}")
 
     @staticmethod
-    def _candidates(record: SourceRecord) -> list[tuple[str, str]]:
-        """``(url, rate_source)`` in the order to try them."""
-        primary = [(record.remote_url, record.source)]
-        mirrors = [(a.remote_url, a.rate_source) for a in record.alternates]
+    def _candidates(record: SourceRecord) -> list[tuple[str, str, str | None]]:
+        """``(url, rate_source, expected_sha256)`` in the order to try them."""
+        primary = [(record.remote_url, record.source, None)]
+        mirrors = [(a.remote_url, a.rate_source, a.expected_sha256) for a in record.alternates]
         return mirrors + primary if record.prefer_alternates else primary + mirrors
 
     def _upsert_subject(self, record: SourceRecord) -> int:

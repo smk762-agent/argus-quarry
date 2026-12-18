@@ -507,3 +507,11 @@ def test_metadata_rebuilt_with_the_same_rows_in_another_order_is_unavailable_not
 def test_a_build_records_anchor_ids_that_match_the_index(built):
     anchors = sem.read_pointer(built.archive_index_dir, "pd12m")["anchors"]
     assert len(anchors) == min(sem.ANCHORS, N) and anchors["0"] == "p0000" and anchors[str(N - 1)] == f"p{N - 1:04d}"
+
+
+def test_anchor_positions_are_the_distinct_rows_up_to_the_cap():
+    short = sem.anchor_positions(3)
+    assert short == [0, 1, 2] and len(short) == min(sem.ANCHORS, 3)
+    assert sem.anchor_positions(0) == []
+    full = sem.anchor_positions(10_000)
+    assert len(full) == sem.ANCHORS and full[0] == 0 and full[-1] == 9999

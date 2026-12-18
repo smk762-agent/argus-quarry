@@ -130,6 +130,12 @@ def _derived_sql(default_medium: str | None) -> str:
     )
 
 
+def _count_lines(path: Path) -> int:
+    """How many lines ``path`` holds. The file is closed before this returns."""
+    with path.open() as fh:
+        return sum(1 for _ in fh)
+
+
 class ArchiveUnavailable(RuntimeError):
     """The archive dir is unset/missing, or its index has not been built yet."""
 
@@ -474,6 +480,9 @@ class Archive(ABC):
             n, distinct = con.execute("SELECT count(*), count(DISTINCT id) FROM items").fetchone()
             if distinct != n:
                 logger.warning("archive_duplicate_ids", archive=self.name, rows=n, distinct=distinct)
+                raise ArchiveUnavailable(
+                    f"{self.name}: duplicate item ids in metadata ({n:,} rows, {distinct:,} distinct)"
+                )
             built = True
         except duckdb.Error as exc:
             raise ArchiveUnavailable(f"{self.name}: index build failed: {exc}") from exc
@@ -555,7 +564,7 @@ class Archive(ABC):
             "museums": list(self.museums),
             "compiled": images is not None,
             "images": images,
-            "harvested_objects": sum(1 for _ in cache.open()) if cache.is_file() else 0,
+            "harvested_objects": _count_lines(cache) if cache.is_file() else 0,
             "source": mu.DATE_SOURCE,
         }
 
@@ -829,7 +838,13 @@ class Archive(ABC):
             [[h.pos for h in hits]],
         ).fetchall()
         by_pos = {r[-1]: dict(zip(ITEM_FIELDS, r[:-1], strict=True)) for r in rows}
-        return [{**by_pos[h.pos], "score": round(h.score, 4)} for h in hits if h.pos in by_pos]
+        missing = [h.pos for h in hits if h.pos not in by_pos]
+        if missing:
+            # A rank whose row is gone would shorten the page while `total` still counts it.
+            raise ArchiveUnavailable(
+                f"ranked hits have no items row (pos {missing[:5]}); the index and the metadata disagree"
+            )
+        return [{**by_pos[h.pos], "score": round(h.score, 4)} for h in hits]
 
     def search(self, query: ArchiveQuery, *, limit: int = 48, offset: int = 0) -> dict[str, Any]:
         limit = max(1, min(limit, PAGE_MAX))

@@ -131,6 +131,17 @@ def check_years(*, birth_year: int | None, death_year: int | None, year: int | N
         raise ValueError(f"death_year {death_year} is before birth_year {birth_year}")
 
 
+def _refuse_identity_fields(subject: Subject | SourceRecord) -> None:
+    """``wikidata_id``, years and occupation describe a person. Other categories must not carry them."""
+    if subject.category == "identity":
+        return
+    set_fields = [
+        name for name in ("wikidata_id", "birth_year", "death_year", "occupation") if getattr(subject, name) is not None
+    ]
+    if set_fields:
+        raise ValueError(f"{', '.join(set_fields)} belong to an identity subject, not {subject.category!r}")
+
+
 def slugify_name(name: str) -> str:
     """Canonical folder-safe subject name, e.g. ``"Red dress"`` -> ``"Red_dress"``."""
     cleaned = _SLUG_RE.sub("_", name.strip()).strip("_")
@@ -159,6 +170,14 @@ class Subject(BaseModel):
     death_year: int | None = None
     occupation: str | None = None
 
+    @field_validator("name")
+    @classmethod
+    def _nonempty_name(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("a subject name must not be blank")
+        return v
+
     @field_validator("category")
     @classmethod
     def _normalise_category(cls, v: str) -> str:
@@ -167,6 +186,7 @@ class Subject(BaseModel):
     @model_validator(mode="after")
     def _plausible_years(self) -> Subject:
         check_years(birth_year=self.birth_year, death_year=self.death_year)
+        _refuse_identity_fields(self)
         return self
 
     @property
@@ -230,11 +250,25 @@ class Alternate(BaseModel):
     remote_url: str
     #: Rate-limit bucket for this host (``NetClient`` paces each source separately).
     rate_source: str
+    #: Expected SHA-256 hex digest of the bytes this mirror serves, verified before decoding/landing.
+    expected_sha256: str | None = None
 
     @field_validator("remote_url")
     @classmethod
     def _fetchable(cls, v: str) -> str:
         return fetchable_url(v)
+
+    @field_validator("expected_sha256")
+    @classmethod
+    def _sha256_hex(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        s = v.strip().lower()
+        if not s:
+            return None
+        if not re.fullmatch(r"[0-9a-f]{64}", s):
+            raise ValueError(f"expected_sha256 must be a 64-character hex SHA-256 digest, got {v[:32]!r}")
+        return s
 
 
 class SourceRecord(BaseModel):
@@ -284,6 +318,7 @@ class SourceRecord(BaseModel):
     @model_validator(mode="after")
     def _plausible_years(self) -> SourceRecord:
         check_years(birth_year=self.birth_year, death_year=self.death_year, year=self.year)
+        _refuse_identity_fields(self)
         return self
 
 

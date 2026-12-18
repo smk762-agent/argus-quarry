@@ -130,7 +130,7 @@ class MegalithArchive(Archive):
         """
         records = list(super().records(spec))
         try:
-            mirrors = MegalithMirror(self.config).lookup(r.remote_url for r in records)
+            mirrors = MegalithMirror(self.config).lookup_entries(r.remote_url for r in records)
         except ArchiveUnavailable as exc:  # a broken mirror index must not block Flickr fetches
             logger.warning("mirror_lookup_failed", error=str(exc))
             mirrors = {}
@@ -139,6 +139,9 @@ class MegalithArchive(Archive):
         for record in records:
             mirror = mirrors.get(record.remote_url)
             if mirror is not None:
-                record.alternates = [Alternate(remote_url=mirror, rate_source=RATE_SOURCE)]
+                mirror_url, expected_sha256 = mirror
+                record.alternates = [
+                    Alternate(remote_url=mirror_url, rate_source=RATE_SOURCE, expected_sha256=expected_sha256)
+                ]
                 record.prefer_alternates = spec.prefer_mirror
             yield record

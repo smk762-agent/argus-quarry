@@ -179,6 +179,22 @@ def _record(**years):
     )
 
 
+def test_a_blank_subject_name_is_refused_and_a_padded_one_is_stripped():
+    with pytest.raises(ValueError, match="must not be blank"):
+        Subject(name="   ")
+    subject = Subject(name=" Red ")
+    assert subject.name == "Red"
+    assert subject.query == "Red"
+
+
+def test_identity_fields_are_refused_on_a_subject_that_is_not_a_person():
+    with pytest.raises(ValueError, match="belong to an identity subject"):
+        Subject(name="Kimono", category="wardrobe", birth_year=1900)
+    with pytest.raises(ValueError, match="occupation"):
+        _record(category="wardrobe", occupation="tailor")
+    assert Subject(name="Ada Lovelace", category="identity", birth_year=1815).birth_year == 1815
+
+
 def test_a_death_before_the_birth_is_refused():
     with pytest.raises(ValueError, match="death_year 1800 is before birth_year 1815"):
         Subject(name="Ada Lovelace", category="identity", birth_year=1815, death_year=1800)
