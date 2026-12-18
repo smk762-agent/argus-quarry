@@ -39,7 +39,7 @@ from typing import Any
 
 import structlog
 
-from argus_quarry.archives.base import ArchiveUnavailable, _duckdb, sql_path
+from argus_quarry.archives.base import ArchiveUnavailable, _duckdb
 from argus_quarry.config import QuarryConfig
 from argus_quarry.net import NetClient, RemoteGone, byte_range_url
 
@@ -398,47 +398,102 @@ class MegalithMirror:
         con = duckdb.connect(str(tmp))
         built = False
         try:
-            if any(self.shards_dir.glob("*.tsv")):
-                offsets = f"""
-                    SELECT shard, key, "offset", size FROM (
-                        SELECT regexp_extract(filename, '([0-9]+)\\.tsv$', 1) AS shard, key, "offset", size
-                        FROM read_csv({sql_path(self.shards_dir / "*.tsv")}, header = true, delim = '\t',
-                                      filename = true,
-                                      columns = {{'key': 'VARCHAR', 'offset': 'BIGINT', 'size': 'BIGINT'}})
-                    )
-                    QUALIFY count(*) OVER (PARTITION BY shard, key) = 1
-                """
-            else:
-                offsets = (
-                    'SELECT NULL::VARCHAR AS shard, NULL::VARCHAR AS key, NULL::BIGINT AS "offset", '
-                    "NULL::BIGINT AS size WHERE false"
-                )
-            parquet_glob = sql_path(drawthings / "*.parquet")
+            tsv_glob = str(self.shards_dir / "*.tsv")
+            parquet_glob = str(drawthings / "*.parquet")
             parquet_cols = {
                 r[0]
                 for r in con.execute(
-                    f"DESCRIBE SELECT * FROM read_parquet({parquet_glob}, union_by_name = true)"
+                    "DESCRIBE SELECT * FROM read_parquet(?, union_by_name = true)",
+                    [parquet_glob],
                 ).fetchall()
             }
-            sha_select = (
-                "NULLIF(lower(trim(CAST(sha256 AS VARCHAR))), '') AS sha256"
-                if "sha256" in parquet_cols
-                else "CAST(NULL AS VARCHAR) AS sha256"
-            )
+            has_tsv = any(self.shards_dir.glob("*.tsv"))
+            has_sha = "sha256" in parquet_cols
             # A url archived twice (two shards) keeps one copy: the lowest shard, then key, offset, size.
-            con.execute(f"""
+            # Each query is a literal. Paths are bound; sha256 is read only when DESCRIBE found the column.
+            if has_tsv and has_sha:
+                members_sql = """
                 CREATE TABLE members AS
                 SELECT DISTINCT ON (p.url) p.url, o.shard, o.key, o."offset", o.size, p.sha256
-                FROM ({offsets}) o
+                FROM (
+                    SELECT shard, key, "offset", size FROM (
+                        SELECT regexp_extract(filename, '([0-9]+)\\.tsv$', 1) AS shard, key, "offset", size
+                        FROM read_csv(?, header = true, delim = '\t',
+                                      filename = true,
+                                      columns = {'key': 'VARCHAR', 'offset': 'BIGINT', 'size': 'BIGINT'})
+                    )
+                    QUALIFY count(*) OVER (PARTITION BY shard, key) = 1
+                ) o
                 JOIN (
                     SELECT url, CAST(key AS VARCHAR) AS key,
                            regexp_extract(filename, '([0-9]+)\\.parquet$', 1) AS shard,
-                           {sha_select}
-                    FROM read_parquet({parquet_glob}, filename = true, union_by_name = true)
+                           NULLIF(lower(trim(CAST(sha256 AS VARCHAR))), '') AS sha256
+                    FROM read_parquet(?, filename = true, union_by_name = true)
                     WHERE status = 'success'
                 ) p ON p.shard = o.shard AND p.key = o.key
                 ORDER BY p.url, o.shard, o.key, o."offset", o.size, p.sha256 NULLS LAST
-            """)
+                """
+                members_args = [tsv_glob, parquet_glob]
+            elif has_tsv:
+                members_sql = """
+                CREATE TABLE members AS
+                SELECT DISTINCT ON (p.url) p.url, o.shard, o.key, o."offset", o.size, p.sha256
+                FROM (
+                    SELECT shard, key, "offset", size FROM (
+                        SELECT regexp_extract(filename, '([0-9]+)\\.tsv$', 1) AS shard, key, "offset", size
+                        FROM read_csv(?, header = true, delim = '\t',
+                                      filename = true,
+                                      columns = {'key': 'VARCHAR', 'offset': 'BIGINT', 'size': 'BIGINT'})
+                    )
+                    QUALIFY count(*) OVER (PARTITION BY shard, key) = 1
+                ) o
+                JOIN (
+                    SELECT url, CAST(key AS VARCHAR) AS key,
+                           regexp_extract(filename, '([0-9]+)\\.parquet$', 1) AS shard,
+                           CAST(NULL AS VARCHAR) AS sha256
+                    FROM read_parquet(?, filename = true, union_by_name = true)
+                    WHERE status = 'success'
+                ) p ON p.shard = o.shard AND p.key = o.key
+                ORDER BY p.url, o.shard, o.key, o."offset", o.size, p.sha256 NULLS LAST
+                """
+                members_args = [tsv_glob, parquet_glob]
+            elif has_sha:
+                members_sql = """
+                CREATE TABLE members AS
+                SELECT DISTINCT ON (p.url) p.url, o.shard, o.key, o."offset", o.size, p.sha256
+                FROM (
+                    SELECT NULL::VARCHAR AS shard, NULL::VARCHAR AS key, NULL::BIGINT AS "offset",
+                           NULL::BIGINT AS size WHERE false
+                ) o
+                JOIN (
+                    SELECT url, CAST(key AS VARCHAR) AS key,
+                           regexp_extract(filename, '([0-9]+)\\.parquet$', 1) AS shard,
+                           NULLIF(lower(trim(CAST(sha256 AS VARCHAR))), '') AS sha256
+                    FROM read_parquet(?, filename = true, union_by_name = true)
+                    WHERE status = 'success'
+                ) p ON p.shard = o.shard AND p.key = o.key
+                ORDER BY p.url, o.shard, o.key, o."offset", o.size, p.sha256 NULLS LAST
+                """
+                members_args = [parquet_glob]
+            else:
+                members_sql = """
+                CREATE TABLE members AS
+                SELECT DISTINCT ON (p.url) p.url, o.shard, o.key, o."offset", o.size, p.sha256
+                FROM (
+                    SELECT NULL::VARCHAR AS shard, NULL::VARCHAR AS key, NULL::BIGINT AS "offset",
+                           NULL::BIGINT AS size WHERE false
+                ) o
+                JOIN (
+                    SELECT url, CAST(key AS VARCHAR) AS key,
+                           regexp_extract(filename, '([0-9]+)\\.parquet$', 1) AS shard,
+                           CAST(NULL AS VARCHAR) AS sha256
+                    FROM read_parquet(?, filename = true, union_by_name = true)
+                    WHERE status = 'success'
+                ) p ON p.shard = o.shard AND p.key = o.key
+                ORDER BY p.url, o.shard, o.key, o."offset", o.size, p.sha256 NULLS LAST
+                """
+                members_args = [parquet_glob]
+            con.execute(members_sql, members_args)
             con.execute(
                 "CREATE TABLE meta AS SELECT ? AS repo, ? AS revision, ? AS shards, now() AS built_at",
                 [MIRROR_REPO, revision, len(self.scanned())],

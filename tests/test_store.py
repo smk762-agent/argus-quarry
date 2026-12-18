@@ -5,7 +5,19 @@ import sqlite3
 import pytest
 
 from argus_quarry.models import Photograph, Subject
-from argus_quarry.store import ProvenanceStore, ProvenanceUnavailable
+from argus_quarry.store import ProvenanceStore, ProvenanceUnavailable, has_wal_content
+
+
+def test_has_wal_content_reads_the_sidecar_beside_the_db(tmp_path):
+    db = tmp_path / "portraits.sqlite"
+    db.write_bytes(b"db")
+    assert has_wal_content(db) is False
+    (tmp_path / "portraits.sqlite-wal").write_bytes(b"wal")
+    assert has_wal_content(db) is True
+    nested = tmp_path / "pool"
+    nested.mkdir()
+    (nested / "portraits.sqlite").write_bytes(b"db")
+    assert has_wal_content(nested / "portraits.sqlite") is False
 
 
 def test_upsert_subject_is_idempotent_and_merges(config):

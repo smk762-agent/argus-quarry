@@ -267,7 +267,11 @@ class NetClient:
             except (_SizeCapExceeded, RemoteGone):
                 _discard_part(part, validator_file)  # over the cap, or gone: never worth resuming
                 raise
-            except (httpx.TransportError, httpx.HTTPStatusError) as exc:
+            except httpx.HTTPStatusError:
+                # A permanent status (400, 401, 451, …). Retrying it only spends the shared rate limit.
+                _discard_part(part, validator_file)
+                raise
+            except httpx.TransportError as exc:
                 last_exc = exc
                 logger.warning("download_error", url=url, error=str(exc), attempt=attempt)
                 if attempt + 1 < self.config.max_retries:
@@ -313,7 +317,9 @@ class NetClient:
                         if got >= length:  # a server sending more than asked is not buffered
                             break
                 return b"".join(chunks)[:length]
-            except (httpx.TransportError, httpx.HTTPStatusError) as exc:
+            except httpx.HTTPStatusError:
+                raise  # permanent: the transient statuses were handled above
+            except httpx.TransportError as exc:
                 last_exc = exc
                 logger.warning("range_error", url=url, error=str(exc), attempt=attempt)
                 if attempt + 1 < self.config.max_retries:
@@ -345,7 +351,9 @@ class NetClient:
                     return str(resp.url.join(resp.headers["location"]))
                 resp.raise_for_status()
                 return url
-            except (httpx.TransportError, httpx.HTTPStatusError) as exc:
+            except httpx.HTTPStatusError:
+                raise  # permanent: the transient statuses were handled above
+            except httpx.TransportError as exc:
                 last_exc = exc
                 logger.warning("resolve_error", url=url, error=str(exc), attempt=attempt)
                 if attempt + 1 < self.config.max_retries:

@@ -105,8 +105,10 @@ _RELOCATION_PENDING = 1
 def has_wal_content(db_path: Path) -> bool:
     """True if a non-empty ``-wal`` sits beside the DB (commits an immutable open would miss)."""
     try:
-        return db_path.with_name(db_path.name + "-wal").stat().st_size > 0
-    except OSError:
+        # The sidecar name is the DB's own basename plus ``-wal``, joined under the DB's directory.
+        wal = safe_join(db_path.parent, f"{db_path.name}-wal")
+        return wal.stat().st_size > 0
+    except (OSError, PathRefused, ValueError):
         return False
 
 
