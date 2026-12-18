@@ -43,6 +43,7 @@ All notable changes to argus-quarry are recorded here. The format follows [Keep 
 
 ### Fixed
 
+- `NetClient.download`, `read_range` and `resolve_redirect` raise a permanent HTTP error on the first response, as `get_json` already did, instead of retrying it and spending the source's shared rate limit.
 - Hosted demo `check-static`: the site origin is the pinned `SITE_URL` in `siteMetadata.ts`, not the home page's canonical. A build whose pages, including home, name some other origin fails, and so does an `og:image` or `twitter:image` on that origin.
 - Legacy pool relocation and `verify` join a photograph's category, subject and filename with `safe_join`, so a stored `..` cannot move or open a file outside the images directory. Era scores and the semantic pointer do the same for an archive name.
 - A mirror rebuild whose new revision has not scanned every shard keeps the published index. An empty or partial rescan no longer replaces it.

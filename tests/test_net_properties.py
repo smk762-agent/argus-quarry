@@ -56,11 +56,8 @@ def _refused_or_ranged(url: str, start: int, length: int) -> None:
         ranged = byte_range_url(url, start, length)
     except ValueError:
         return
-    try:
-        _, span = split_byte_range(ranged)
-    except ValueError:
-        return
-    assert span is not None
+    _, span = split_byte_range(ranged)
+    assert span == (start, start + length - 1)
 
 
 @given(url_text)

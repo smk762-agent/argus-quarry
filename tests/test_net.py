@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 import httpx
+import pytest
 
 from argus_quarry.config import QuarryConfig
 from argus_quarry.net import NetClient
@@ -201,6 +202,26 @@ def test_an_encoded_resume_is_never_appended(tmp_path):
         net.download(URL, dest)
     assert dest.read_bytes() == BODY  # restarted from 0, not a gzip fragment spliced onto the .part
     assert requests[0].headers["range"] == "bytes=100-" and "range" not in requests[1].headers
+
+
+def test_download_range_and_redirect_never_retry_a_permanent_client_error(tmp_path):
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.method)
+        return httpx.Response(400)
+
+    with _mock_net(tmp_path, handler) as net:
+        for call in (
+            lambda: net.download(URL, tmp_path / "out.jpg"),
+            lambda: net.read_range(URL, 0, 10),
+            lambda: net.resolve_redirect(URL),
+        ):
+            calls.clear()
+            with pytest.raises(httpx.HTTPStatusError) as exc_info:
+                call()
+            assert exc_info.value.response.status_code == 400
+            assert len(calls) == 1  # one request: no backoff, no extra rate-limit tokens
 
 
 def test_get_json_never_retries_a_permanent_client_error(tmp_path):
