@@ -469,6 +469,50 @@ def _raw_header(name: bytes, size_field: bytes, typeflag: bytes) -> bytes:
     return bytes(h)
 
 
+def test_a_non_utf8_member_name_does_not_end_the_scan():
+    first = _raw_header(b"caf\xe9.jpg", b"%011o\0" % 0, b"0")
+    payload = b"caf\xe9-long.jpg"
+    long = _raw_header(b"././@LongLink", b"%011o\0" % len(payload), b"L")
+    padded = payload + bytes((-len(payload)) % 512)
+    holder = _raw_header(b"short.jpg", b"%011o\0" % 0, b"0")
+    after = _raw_header(b"next.jpg", b"%011o\0" % 0, b"0")
+    data = first + long + padded + holder + after + bytes(1024)
+    try:
+        names = [m.name for m in scan_tar(lambda o, n: data[o : o + n])]
+    except ValueError as exc:
+        pytest.fail(f"scan aborted on a non-utf8 name: {exc}")
+    assert "next.jpg" in names
+    assert any("long.jpg" in name for name in names)
+
+
+def test_a_failed_rescan_keeps_the_published_index(mirror_env, images):
+    cfg, hub = mirror_env
+    mirror = MegalithMirror(cfg)
+    with _net(cfg, hub) as net:
+        mirror.build(net)
+    served = mirror.lookup([_flickr(p) for p in images])
+    assert set(served) == {_flickr("9001"), _flickr("9002"), _flickr("9003")}
+    (mirror.root / "SOURCE.json").write_text(json.dumps({"parts": {"drawthings": {"revision": "a" * 40}}}))
+    hub.shards.clear()
+    with _net(cfg, hub) as net:
+        result = mirror.build(net)
+    assert result["failed"]
+    assert mirror.lookup([_flickr(p) for p in images]) == served
+
+
+def test_a_partial_rescan_keeps_the_published_index(mirror_env, images):
+    cfg, hub = mirror_env
+    mirror = MegalithMirror(cfg)
+    with _net(cfg, hub) as net:
+        mirror.build(net)
+    served = mirror.lookup([_flickr(p) for p in images])
+    (mirror.root / "SOURCE.json").write_text(json.dumps({"parts": {"drawthings": {"revision": "b" * 40}}}))
+    hub.shards.pop("00001")
+    with _net(cfg, hub) as net:
+        mirror.build(net)
+    assert mirror.lookup([_flickr(p) for p in images]) == served
+
+
 def test_scan_tar_refuses_a_huge_extended_header_without_reading_it():
     data = _raw_header(b"././@PaxHeader", b"%011o\0" % (2 << 30), b"x") + bytes(1024)
     reads: list[int] = []

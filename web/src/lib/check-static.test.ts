@@ -89,6 +89,16 @@ describe("check-static", () => {
     expect(r).toEqual({ ok: true, stderr: "" });
   });
 
+  it("reports a malformed canonical and still reports every other problem", () => {
+    const head = '<link rel="canonical" href="https://exa mple.com/"/>';
+    const body = '<img src="https://upload.wikimedia.org/b.jpg">';
+    const r = check(exportWith(body, head));
+    expect(r.ok).toBe(false);
+    expect(r.stderr).toContain("canonical");
+    expect(r.stderr).toContain("upload.wikimedia.org");
+    expect(r.stderr).not.toContain("TypeError");
+  });
+
   it("reports an html symlink instead of crashing on it", () => {
     const out = exportWith();
     rmSync(join(out, "index.html"));

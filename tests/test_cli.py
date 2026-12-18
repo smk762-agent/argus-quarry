@@ -101,6 +101,25 @@ def test_verify_fails_and_repair_marks_a_sha_mismatch(tmp_path, monkeypatch):
         assert store.get_by_remote_url(url).status == "failed"
 
 
+def test_verify_does_not_open_a_filename_outside_the_pool(tmp_path, monkeypatch):
+    import sqlite3
+
+    from conftest import make_image_bytes
+
+    cfg, _url, path = _landed_pool(tmp_path / "quarry")
+    outside = cfg.home / "outside.jpg"
+    outside.write_bytes(make_image_bytes(seed=9))
+    con = sqlite3.connect(cfg.db_path)
+    con.execute("UPDATE photographs SET filename = ?", ("../../../outside.jpg",))
+    con.commit()
+    con.close()
+    path.unlink()
+    monkeypatch.setenv("QUARRY_HOME", str(cfg.home))
+    result = runner.invoke(app, ["verify"])
+    assert result.exit_code == 1 and "missing=1" in result.stdout
+    assert outside.is_file()
+
+
 def test_museum_rate_flag_overrides_a_configured_rate(tmp_path, monkeypatch):
     from argus_quarry.archives import museum as mu
     from argus_quarry.config import QuarryConfig, SourceRate

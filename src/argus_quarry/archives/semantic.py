@@ -39,6 +39,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 import structlog
+from argus_cortex.fs import safe_join
 
 logger = structlog.get_logger()
 
@@ -217,8 +218,8 @@ def build_vector_index(
 
     out_root.mkdir(parents=True, exist_ok=True)
     token = f"{datetime.now(UTC):%Y%m%dT%H%M%S}-{uuid.uuid4().hex[:8]}"
-    building = out_root / f".{name}.semantic.{token}.building"
-    final = out_root / f"{name}.semantic.{token}"
+    building = safe_join(out_root, f".{name}.semantic.{token}.building")
+    final = safe_join(out_root, f"{name}.semantic.{token}")
     building.mkdir()
     done = False
     tmp: Path | None = None
@@ -259,7 +260,7 @@ def build_vector_index(
         (building / "meta.json").write_text(json.dumps(meta, indent=2))
         # Publish and clean up under a per-archive lock: a concurrent build of the same
         # archive must not delete the directory the pointer has just been flipped to.
-        with open(out_root / f".{name}.semantic.lock", "a") as lock:
+        with open(safe_join(out_root, f".{name}.semantic.lock"), "a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             # Durability before the pointer moves: a crash must not leave the pointer
             # naming a directory whose bytes never reached disk, after the last good
@@ -319,7 +320,8 @@ def _fsync_tree(directory: Path) -> None:
 
 
 def pointer_path(root: Path, name: str) -> Path:
-    return root / f"{name}.semantic.json"
+    """The pointer file for ``name`` under ``root``, or PathRefused when ``name`` leaves it."""
+    return safe_join(root, f"{name}.semantic.json")
 
 
 def read_pointer(root: Path, name: str) -> dict[str, Any] | None:

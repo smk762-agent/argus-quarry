@@ -350,7 +350,11 @@ class IngestEngine:
         owner = existing or record
         folder = self.config.images_dir / owner.category / owner.subject
         filename = self._pool_filename(record, owner.subject, sha256, landed.suffix)
-        if (folder / filename).exists():  # different bytes (sha256 is unique) sharing a short-hash name
+        short = folder / filename
+        # A crash after the rename and before mark_complete leaves these bytes under the short name
+        # with the row still downloading. That file is this download: reuse it. Only a different file
+        # that happens to share the short hash gets the full-hash name.
+        if short.exists() and _sha256_file(short) != sha256:
             filename = self._pool_filename(record, owner.subject, sha256, landed.suffix, full_hash=True)
         dest = folder / filename
         # The full-hash name is these bytes' own hash, so a file already there is either an orphan of them (a crash

@@ -215,6 +215,7 @@ def verify(
     """
     import hashlib
 
+    from argus_cortex.fs import safe_join
     from PIL import Image
 
     from argus_quarry.config import QuarryConfig
@@ -228,8 +229,13 @@ def verify(
         for ph in store.iter_photographs(status="complete"):
             if not ph.filename:
                 continue
-            path = config.images_dir / ph.category / ph.subject / ph.filename
-            if not path.exists():
+            # The row's category, subject and filename are stored text. A value
+            # that leaves the images directory is a missing file, not a path to open.
+            try:
+                path = safe_join(config.images_dir, f"{ph.category}/{ph.subject}/{ph.filename}")
+            except ValueError:
+                path = None
+            if path is None or not path.exists():
                 missing += 1
                 if repair and ph.id:
                     store.set_status(ph.id, "failed")
