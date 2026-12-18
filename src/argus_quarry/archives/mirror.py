@@ -411,7 +411,9 @@ class MegalithMirror:
             with duckdb.connect(str(self.db_path), read_only=True) as con:
                 revision = con.execute("SELECT revision FROM meta").fetchone()[0]
                 rows = con.execute(
-                    f'SELECT url, shard, "offset", size FROM members WHERE url IN ({", ".join("?" * len(urls))})',
+                    # A row naming no bytes has no range to fetch: it is no fallback, like a URL the mirror lacks.
+                    f'SELECT url, shard, "offset", size FROM members WHERE "offset" >= 0 AND size > 0 '
+                    f"AND url IN ({', '.join('?' * len(urls))})",
                     urls,
                 ).fetchall()
         except duckdb.Error as exc:

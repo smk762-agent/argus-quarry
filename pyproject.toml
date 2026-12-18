@@ -66,8 +66,8 @@ all = [
     "faiss-cpu>=1.8",
     "numpy>=1.26",
 ]
-# fastapi is here so the server tests run (they importorskip it otherwise).
-dev = ["pytest>=8.0", "ruff>=0.5", "ImageHash>=4.3", "fastapi>=0.110", "argus-cortex[server]>=0.22.0,<0.23", "httpx2>=2.7", "duckdb>=1.1", "faiss-cpu>=1.8", "numpy>=1.26"]
+# fastapi is here so the server tests run (they importorskip it otherwise). hypothesis runs the property tests.
+dev = ["pytest>=8.0", "hypothesis>=6.100", "ruff>=0.5", "ImageHash>=4.3", "fastapi>=0.110", "argus-cortex[server]>=0.22.0,<0.23", "httpx2>=2.7", "duckdb>=1.1", "faiss-cpu>=1.8", "numpy>=1.26"]
 
 [project.scripts]
 argus-quarry = "argus_quarry.cli:app"

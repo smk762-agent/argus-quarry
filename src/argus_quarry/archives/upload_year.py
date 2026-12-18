@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import bisect
 import json
-import math
 import statistics
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -155,19 +154,29 @@ def measure(points: Sequence[Sample], held_out: Sequence[Sample]) -> dict[str, A
 
 # ── index time ──────────────────────────────────────────────────────────
 def year_thresholds(points: Sequence[Sample]) -> list[tuple[int, int]]:
-    """``(year, first id uploaded in that year)`` for each year the table spans, by inverse interpolation."""
+    """``(year, first id uploaded in that year)`` for each year the table spans.
+
+    Each first id is found with :func:`upload_year` itself, by halving the id range: the lookup's year never
+    falls as the id rises, so the ladder built from these agrees with it on every id. Solving the
+    interpolation for the id instead can land one id off where a year turns between two neighbouring ids.
+    """
     if len(points) < 2:
         return []
-    first = datetime.fromtimestamp(points[0][1], UTC).year
-    last = datetime.fromtimestamp(points[-1][1], UTC).year
-    out = [(first, points[0][0])]
+    lo, hi = points[0][0], points[-1][0]
+    first, last = upload_year(points, lo), upload_year(points, hi)
+    if first is None or last is None:
+        return []
+    out = [(first, lo)]
     for year in range(first + 1, last + 1):
-        boundary = datetime(year, 1, 1, tzinfo=UTC).timestamp()
-        for (a_id, a_t), (b_id, b_t) in zip(points, points[1:], strict=False):
-            if a_t < boundary <= b_t:
-                # The first whole id at or past the boundary: truncating would date the id before it into this year.
-                out.append((year, math.ceil(a_id + (b_id - a_id) * (boundary - a_t) / (b_t - a_t))))
-                break
+        before, at = lo, hi  # upload_year(before) < year <= upload_year(at)
+        while at - before > 1:
+            mid = (before + at) // 2
+            mid_year = upload_year(points, mid)
+            if mid_year is not None and mid_year >= year:
+                at = mid
+            else:
+                before = mid
+        out.append((year, at))
     return out
 
 

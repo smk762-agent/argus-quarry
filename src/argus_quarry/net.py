@@ -324,8 +324,12 @@ def byte_range_url(url: str, start: int, length: int) -> str:
     """``url`` plus a ``#bytes=START-END`` fragment (inclusive, like HTTP ``Range``).
 
     The fragment is never sent to the server; :meth:`NetClient.download` reads it
-    back so a recorded ``remote_url`` re-fetches exactly the same bytes.
+    back so a recorded ``remote_url`` re-fetches exactly the same bytes. A span of no bytes or a negative
+    offset has no such fragment and is refused: written out, it would not read back as a range at all, and
+    a URL without one is fetched whole.
     """
+    if start < 0 or length < 1:
+        raise ValueError(f"no byte range for offset {start}, length {length}")
     return f"{url}#bytes={start}-{start + length - 1}"
 
 
