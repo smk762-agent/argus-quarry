@@ -9,7 +9,7 @@
 //   - an image file exists only for a record that landed with a PD or CC0 licence, every such record has its file,
 //     and there is no other file under tape/ (so nothing of a quarantined or excluded candidate can be fetched)
 //   - every record has its own page
-//   - every page but the not-found ones names its own absolute URL as its one canonical
+//   - every page but the not-found ones names its own absolute URL, on the pinned SITE_URL origin, as its one canonical
 //   - no home or server path, private address or email address in any published file (in an image, in its metadata)
 //     (pages, the tape, stylesheets, scripts, data payloads, _headers, and any other text, whatever its extension)
 //   - the whole export stays small (Cloudflare Pages caps a file at 25 MiB; this site aims under 30 MB in all)
@@ -17,6 +17,7 @@
 //   node scripts/check-static.mjs [outDir]   (run by `npm run build`)
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
 
 import { inlineScriptHashes, policy } from "./csp.mjs";
@@ -220,7 +221,7 @@ const HTML_FILE = /\.html?$/i;
 // `action` / `formaction` load nothing but send what a visitor types there, which is as much an outbound publication.
 const LOADS = new Set(["src", "href", "xlink:href", "poster", "data", "background", "action", "formaction"]);
 // <meta> link-preview URLs: a crawler fetches them for any link to the page, so they must be the site's own (they are
-// absolute by spec, so a same-origin URL is allowed; the site's origin is its home page's canonical).
+// absolute by spec, so a same-origin URL is allowed; the site's origin is the pinned SITE_URL, not a page's canonical).
 const PREVIEW_META = /^(?:og:(?:image|video|audio)(?::(?:url|secure_url))?|twitter:(?:image|player)(?::src)?)$/;
 const SRCSETS = new Set(["srcset", "imagesrcset"]);
 // <link> rels that only describe a URL: the browser fetches nothing for them (a canonical names the page's own public
@@ -360,12 +361,13 @@ function parsedUrl(raw) {
   }
 }
 
-// The site's own origin, from its home page's one canonical (checked below like every page's).
-const home = join(out, "index.html");
-const homeIsFile = existsSync(home) && !lstatSync(home).isSymbolicLink();
-const homeCanonicals = homeIsFile ? canonicalsOf(readFileSync(home, "utf8")) : [];
-const homeUrl = homeCanonicals.length === 1 ? parsedUrl(homeCanonicals[0]) : null;
-const siteOrigin = homeUrl && homeUrl.protocol === "https:" ? homeUrl.origin : undefined;
+// The site's origin is the build's SITE_URL, read from source. A canonical on the home page cannot
+// choose it: every page, including home, is checked against this value, and so are preview URLs.
+const siteMeta = fileURLToPath(new URL("../src/app/siteMetadata.ts", import.meta.url));
+const siteMatch = existsSync(siteMeta) ? readFileSync(siteMeta, "utf8").match(/export const SITE_URL = "(https:\/\/[^"]+)"/) : null;
+const siteUrl = siteMatch ? parsedUrl(siteMatch[1]) : null;
+const siteOrigin = siteUrl && siteUrl.protocol === "https:" ? siteUrl.origin : undefined;
+if (!siteOrigin) problems.push("check-static: no pinned https SITE_URL");
 for (const file of files.filter((f) => HTML_FILE.test(f) && !lstatSync(f).isSymbolicLink())) {
   const html = readFileSync(file, "utf8");
   const csp = cspProblem(html);

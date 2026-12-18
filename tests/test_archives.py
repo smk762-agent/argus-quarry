@@ -240,8 +240,11 @@ def test_a_ranked_hit_with_no_items_row_is_an_error():
     from argus_quarry.archives.base import ITEM_FIELDS, Archive
 
     con = duckdb.connect()
-    cols = ", ".join(f"CAST(NULL AS VARCHAR) AS {name}" for name in ITEM_FIELDS)
-    con.execute(f"CREATE TABLE items AS SELECT {cols}, CAST(NULL AS BIGINT) AS pos WHERE false")
+    # Column names are the closed ITEM_FIELDS list, not data. Identifiers cannot be query parameters.
+    names = (*ITEM_FIELDS, "pos")
+    assert all(name.isidentifier() for name in names)
+    columns = ", ".join("CAST(NULL AS " + ("BIGINT" if name == "pos" else "VARCHAR") + ") AS " + name for name in names)
+    con.execute("CREATE TABLE items AS SELECT " + columns + " WHERE false")
     with pytest.raises(ArchiveUnavailable, match="no items row"):
         Archive._rows_at(con, [SimpleNamespace(pos=5, score=0.5)])
     con.close()
@@ -932,8 +935,19 @@ def test_off_loopback_without_a_token_every_write_is_503_and_names_the_variable(
     assert client.get("/archives/pd12m/search", params={"q": "harbour"}).status_code == 200  # reads stay open
 
 
+def test_an_open_loopback_write_refuses_a_request_that_sends_origin(archives_config, monkeypatch):
+    """A page can POST to localhost and send Origin. That write is refused even when the opt-in is on."""
+    monkeypatch.setenv("QUARRY_PD12M_DIR", str(archives_config.archive_dirs["pd12m"]))
+    app = create_app(
+        home=archives_config.home, allow_fetch=True, open_without_token=True, net_factory=lambda _cfg: FakeNet({})
+    )
+    resp = TestClient(app).post("/archives/pd12m/fetch", json=_spec(), headers={"Origin": "https://evil.example"})
+    assert resp.status_code == 403
+    assert "cross-origin" in resp.json()["detail"]
+
+
 def test_a_loopback_server_without_a_token_writes_for_its_own_machine(archives_config, monkeypatch):
-    """`serve` on a loopback --host passes open_without_token: a laptop needs no setup (cortex ADR-0012)."""
+    """open_without_token is the explicit opt-in: a request with no Origin (curl) may write, a browser page may not."""
     monkeypatch.setenv("QUARRY_PD12M_DIR", str(archives_config.archive_dirs["pd12m"]))
     app = create_app(
         home=archives_config.home, allow_fetch=True, open_without_token=True, net_factory=lambda _cfg: FakeNet({})

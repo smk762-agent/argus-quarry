@@ -8,8 +8,10 @@ pipeline and is refused (403) unless ``QUARRY_ALLOW_FETCH=1`` — the demo-safe 
 
 Every route that is not a read (that route, and any added later) needs ``Authorization: Bearer
 $ARGUS_QUARRY_API_TOKEN``, checked app-wide by cortex's ``server.api_token`` (cortex ADR-0012) before the route
-runs: a missing or wrong token is 401. With no token set it is 503 naming the variable, unless the server binds
-loopback only (``create_app(open_without_token=True)``, which ``serve`` passes for a loopback ``--host``). ``/health``
+runs: a missing or wrong token is 401. With no token set it is 503 naming the variable, including on loopback.
+``create_app(open_without_token=True)`` is the explicit opt-in, and ``serve`` passes it only for
+``--open-without-token`` on a loopback ``--host``. An open write still refuses a request that carries an
+``Origin`` header. ``/health``
 reports which holds as ``api_token_required``. A refused fetch still gets the slice JSON
 and the CLI command from ``GET /archives/{name}/slice``. It writes only through
 ``IngestEngine``, one fetch at a time (409 otherwise). ``tests/test_server.py``'s
@@ -60,7 +62,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 try:
-    from fastapi import Depends, FastAPI, HTTPException, Query
+    from fastapi import Depends, FastAPI, HTTPException, Query, Request
     from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 except ImportError as exc:  # pragma: no cover
     raise ImportError("Server requires: pip install argus-quarry[server]") from exc
@@ -191,6 +193,18 @@ def _make_opener(db_path: Path):
     return _open
 
 
+def _refuse_cross_origin_open_write(open_without_token: bool):
+    """When writes need no token, a browser POST (it sends ``Origin``) is refused. curl does not send one."""
+
+    async def _check(request: Request) -> None:
+        if not open_without_token or request.method in {"GET", "HEAD", "OPTIONS"}:
+            return
+        if request.headers.get("origin"):
+            raise HTTPException(status_code=403, detail="a write with no token refuses a cross-origin request")
+
+    return _check
+
+
 def create_app(
     cors: bool = False,
     cors_origins: list[str] | None = None,
@@ -207,8 +221,9 @@ def create_app(
     ``QUARRY_HOME`` env var (falling back to ``./quarry``), exactly like the CLI.
 
     Every route that is not a read needs ``Authorization: Bearer $ARGUS_QUARRY_API_TOKEN`` (:data:`API_TOKEN`).
-    With it unset such a route answers 503, unless *open_without_token*: ``argus-quarry serve`` sets it only when
-    it binds a loopback address. With the token set it is required on loopback too.
+    With it unset such a route answers 503, on loopback too. *open_without_token* is an explicit opt-in
+    (``serve --open-without-token``, and only on a loopback bind). With the token set it is required there too.
+    An open write refuses a request that sends an ``Origin`` header, so a page cannot POST to localhost.
     """
     config = QuarryConfig.from_env(home=Path(home)) if home else QuarryConfig.from_env()
     if allow_fetch is not None:
@@ -227,7 +242,10 @@ def create_app(
         "opt-in archive slice fetch).",
         version=__version__,
         # On every route, present and future: only reads pass without the token.
-        dependencies=[Depends(api_token(API_TOKEN, open_without_token=open_without_token))],
+        dependencies=[
+            Depends(api_token(API_TOKEN, open_without_token=open_without_token)),
+            Depends(_refuse_cross_origin_open_write(open_without_token)),
+        ],
     )
 
     if cors or cors_origins:

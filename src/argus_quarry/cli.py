@@ -308,7 +308,12 @@ def serve(
     host: str = Option(
         "127.0.0.1",
         "--host",
-        help="Host to bind to: loopback by default (cortex ADR-0012). Off loopback, writes need ARGUS_QUARRY_API_TOKEN.",
+        help="Host to bind to: loopback by default (cortex ADR-0012). Writes need ARGUS_QUARRY_API_TOKEN on every host.",
+    ),
+    open_without_token: bool = Option(
+        False,
+        "--open-without-token",
+        help="On a loopback --host only, allow writes with no ARGUS_QUARRY_API_TOKEN. A request that sends Origin is still refused.",
     ),
     cors: bool = Option(False, "--cors", help="Enable CORS (allow all origins, read-only)"),
     cors_origin: list[str] = Option(
@@ -322,8 +327,8 @@ def serve(
 
     The pool root comes from $QUARRY_HOME (default ./quarry), same as every
     other command. Read-only except the opt-in archive slice fetch (QUARRY_ALLOW_FETCH=1), which, like any
-    route that is not a read, needs Authorization: Bearer $ARGUS_QUARRY_API_TOKEN. With the token unset, writes
-    stay open only when --host is a loopback address — see DESIGN.md section 9.
+    route that is not a read, needs Authorization: Bearer $ARGUS_QUARRY_API_TOKEN, including on loopback.
+    --open-without-token is the explicit exception, and only for a loopback --host — see DESIGN.md section 9.
     """
     try:
         import uvicorn
@@ -335,15 +340,22 @@ def serve(
         typer.echo("Server requires: pip install argus-quarry[server]", err=True)
         raise typer.Exit(1) from _exc
 
-    # Without the token a server writes for anyone only when nothing off this machine can reach it.
+    # Without the token a write is closed on every host. The opt-in is loopback only, and still refuses Origin.
     loopback = is_loopback_host(host)
-    if not loopback and not api_token_required(API_TOKEN, open_without_token=True):
+    if open_without_token and not loopback:
+        typer.echo(f"--open-without-token applies only to a loopback --host, not {host}", err=True)
+        raise typer.Exit(2)
+    opened = open_without_token and loopback
+    # api_token_required is true whenever the server is closed, even with no token. Ask it as if open,
+    # so this is "the token is unset".
+    token_set = api_token_required(API_TOKEN, open_without_token=True)
+    if not token_set and not opened:
         typer.echo(
-            f"{API_TOKEN.name} is not set and --host {host} is not loopback: POST /archives/{{name}}/fetch answers "
-            "503 until it is set. Callers send it as Authorization: Bearer.",
+            f"{API_TOKEN.name} is not set: POST /archives/{{name}}/fetch answers 503 until it is set. "
+            "Callers send it as Authorization: Bearer.",
             err=True,
         )
-    application = create_app(cors=cors, cors_origins=list(cors_origin) or None, open_without_token=loopback)
+    application = create_app(cors=cors, cors_origins=list(cors_origin) or None, open_without_token=opened)
     uvicorn.run(application, host=host, port=port)
 
 
