@@ -229,7 +229,7 @@ Copy `.env.example` to `.env`. Key knobs:
 | `DATASET_DIR` | `./data` | Published view `export` writes into |
 | `QUARRY_PD12M_DIR` / `QUARRY_MEGALITH_DIR` | _(unset)_ | Archived metadata for the [archives](#public-domain-archives) (`<root>/pd12m`, `<root>/megalith`) |
 | `QUARRY_ALLOW_FETCH` | _(unset = off)_ | Let `POST /archives/{name}/fetch` land a slice from the server |
-| `ARGUS_QUARRY_API_TOKEN` | _(unset)_ | The bearer token every write route requires (cortex ADR-0012), e.g. `openssl rand -hex 32`. Read through argus-cortex's settings, so it can live in the suite file, where quarry's callers read it too. Unset, writes answer `503` unless `serve` binds loopback |
+| `ARGUS_QUARRY_API_TOKEN` | _(unset)_ | The bearer token every write route requires (cortex ADR-0012), e.g. `openssl rand -hex 32`. Read through argus-cortex's settings, so it can live in the suite file, where quarry's callers read it too. Unset, writes answer `503` on every host, including loopback |
 | `QUARRY_CORS_ORIGINS` | _(unset)_ | Comma-separated browser origins for `serve` (same as `--cors-origin`). Required for a studio to POST slice fetches; replaces `--cors`'s read-only `*` |
 
 ## HTTP server
@@ -241,8 +241,8 @@ one opt-in route, the archive slice fetch, which is refused unless
 > **Writes take the suite's service token** (argus-cortex's `server.api_token`, cortex ADR-0012). Every route that
 > is not a read, the fetch route and any added later, answers `401` without `Authorization: Bearer
 > $ARGUS_QUARRY_API_TOKEN`, checked before the route runs. With the token unset a write is `503` naming the
-> variable, unless the server binds loopback: `serve` binds `127.0.0.1` by default, and only there runs writes
-> without a token. Once set, the token is required on loopback too, which is how a server behind a same-host proxy
+> variable, on loopback too. `serve` binds `127.0.0.1` by default. `--open-without-token` is the explicit
+> exception, and only on a loopback `--host`; a request that sends `Origin` is still refused. Once set, the token is required on loopback too, which is how a server behind a same-host proxy
 > closes. `/health` reports which holds as `api_token_required`. The token is a shared secret, not per-user auth and
 > not encryption: over plain HTTP anyone who can watch the traffic can read and replay it, so keep a server that
 > writes on a trusted private network (or behind TLS). It is read on every request, so rotating it needs no restart.
@@ -482,7 +482,7 @@ The server exposes the same thing over HTTP. Every route is `GET` except the fet
 | `GET /archives/{name}/items/{id}` | one item |
 | `GET /archives/{name}/thumb?id=&size=` | WEBP rendered in memory (PD12M), or a 307 to Flickr's own 500px rendition (Megalith) |
 | `GET /archives/{name}/slice?<search filters>&category=&subject=&limit=` | `{slice, matches, will_fetch, command, fetch_allowed}` |
-| `POST /archives/{name}/fetch` (slice JSON body) | NDJSON `start` / `item` / `done` or `error` frames (an `item` frame's `fetched_from` is the URL the bytes came from); **401 without `Authorization: Bearer $ARGUS_QUARRY_API_TOKEN`** (503 with none set, off loopback), checked first; **403 unless `QUARRY_ALLOW_FETCH=1`**, with the slice and CLI command in the body; 409 while another fetch runs |
+| `POST /archives/{name}/fetch` (slice JSON body) | NDJSON `start` / `item` / `done` or `error` frames (an `item` frame's `fetched_from` is the URL the bytes came from); **401 without `Authorization: Bearer $ARGUS_QUARRY_API_TOKEN`** (503 with none set, including loopback), checked first; **403 unless `QUARRY_ALLOW_FETCH=1`**, with the slice and CLI command in the body; 409 while another fetch runs |
 
 ### Megalith mirror
 
