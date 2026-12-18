@@ -254,7 +254,8 @@ class MegalithMirror:
                 cdn = net.resolve_redirect(url, source=RATE_SOURCE)
                 return net.read_range(cdn, offset, length, source=RATE_SOURCE)
 
-        rows = []
+        seen: dict[str, tuple[int, int]] = {}
+        duplicates: set[str] = set()
         for m in scan_tar(read):
             if m.size <= 0 or Path(m.name).suffix.lower() not in IMAGE_SUFFIXES:
                 continue
@@ -262,7 +263,16 @@ class MegalithMirror:
             if not _tsv_safe(key):  # a tab, newline or quote would break the whole lookup build
                 logger.warning("mirror_member_skipped", shard=shard, name=m.name)
                 continue
-            rows.append((key, m.offset, m.size))
+            if key in duplicates:
+                logger.warning("mirror_duplicate_key", shard=shard, key=key, name=m.name)
+                continue
+            if key in seen:
+                seen.pop(key)
+                duplicates.add(key)
+                logger.warning("mirror_duplicate_key", shard=shard, key=key, name=m.name)
+                continue
+            seen[key] = (m.offset, m.size)
+        rows = [(k, o, s) for k, (o, s) in seen.items()]
         self.shards_dir.mkdir(parents=True, exist_ok=True)
         tmp = self.shards_dir / f".{shard}.{os.getpid()}-{uuid.uuid4().hex[:8]}.part"
         tmp.write_text("key\toffset\tsize\n" + "".join(f"{k}\t{o}\t{s}\n" for k, o, s in rows))
@@ -358,28 +368,44 @@ class MegalithMirror:
         try:
             if any(self.shards_dir.glob("*.tsv")):
                 offsets = f"""
-                    SELECT regexp_extract(filename, '([0-9]+)\\.tsv$', 1) AS shard, key, "offset", size
-                    FROM read_csv({sql_path(self.shards_dir / "*.tsv")}, header = true, delim = '\t',
-                                  filename = true,
-                                  columns = {{'key': 'VARCHAR', 'offset': 'BIGINT', 'size': 'BIGINT'}})
+                    SELECT shard, key, "offset", size FROM (
+                        SELECT regexp_extract(filename, '([0-9]+)\\.tsv$', 1) AS shard, key, "offset", size
+                        FROM read_csv({sql_path(self.shards_dir / "*.tsv")}, header = true, delim = '\t',
+                                      filename = true,
+                                      columns = {{'key': 'VARCHAR', 'offset': 'BIGINT', 'size': 'BIGINT'}})
+                    )
+                    QUALIFY count(*) OVER (PARTITION BY shard, key) = 1
                 """
             else:
                 offsets = (
                     'SELECT NULL::VARCHAR AS shard, NULL::VARCHAR AS key, NULL::BIGINT AS "offset", '
                     "NULL::BIGINT AS size WHERE false"
                 )
-            # A url archived twice (two shards) keeps one copy: the lowest shard, then key.
+            parquet_glob = sql_path(drawthings / "*.parquet")
+            parquet_cols = {
+                r[0]
+                for r in con.execute(
+                    f"DESCRIBE SELECT * FROM read_parquet({parquet_glob}, union_by_name = true)"
+                ).fetchall()
+            }
+            sha_select = (
+                "NULLIF(lower(trim(CAST(sha256 AS VARCHAR))), '') AS sha256"
+                if "sha256" in parquet_cols
+                else "CAST(NULL AS VARCHAR) AS sha256"
+            )
+            # A url archived twice (two shards) keeps one copy: the lowest shard, then key, offset, size.
             con.execute(f"""
                 CREATE TABLE members AS
-                SELECT DISTINCT ON (p.url) p.url, o.shard, o.key, o."offset", o.size
+                SELECT DISTINCT ON (p.url) p.url, o.shard, o.key, o."offset", o.size, p.sha256
                 FROM ({offsets}) o
                 JOIN (
                     SELECT url, CAST(key AS VARCHAR) AS key,
-                           regexp_extract(filename, '([0-9]+)\\.parquet$', 1) AS shard
-                    FROM read_parquet({sql_path(drawthings / "*.parquet")}, filename = true, union_by_name = true)
+                           regexp_extract(filename, '([0-9]+)\\.parquet$', 1) AS shard,
+                           {sha_select}
+                    FROM read_parquet({parquet_glob}, filename = true, union_by_name = true)
                     WHERE status = 'success'
                 ) p ON p.shard = o.shard AND p.key = o.key
-                ORDER BY p.url, o.shard, o.key
+                ORDER BY p.url, o.shard, o.key, o."offset", o.size, p.sha256 NULLS LAST
             """)
             con.execute(
                 "CREATE TABLE meta AS SELECT ? AS repo, ? AS revision, ? AS shards, now() AS built_at",
@@ -398,8 +424,8 @@ class MegalithMirror:
         return n
 
     # ── read path ─────────────────────────────────────────────────────
-    def lookup(self, urls: Iterable[str]) -> dict[str, str]:
-        """``Flickr url -> mirror URL with its #bytes= range``, for the urls the mirror holds.
+    def lookup_entries(self, urls: Iterable[str]) -> dict[str, tuple[str, str | None]]:
+        """``Flickr url -> (mirror URL with its #bytes= range, expected sha256 or None)``, for mirrored urls.
 
         Empty when no offset index has been built: a slice then simply has no fallback.
         """
@@ -410,9 +436,11 @@ class MegalithMirror:
         try:
             with duckdb.connect(str(self.db_path), read_only=True) as con:
                 revision = con.execute("SELECT revision FROM meta").fetchone()[0]
+                cols = {r[0] for r in con.execute("DESCRIBE members").fetchall()}
+                sha_col = "sha256" if "sha256" in cols else "NULL AS sha256"
                 rows = con.execute(
                     # A row naming no bytes has no range to fetch: it is no fallback, like a URL the mirror lacks.
-                    f'SELECT url, shard, "offset", size FROM members WHERE "offset" >= 0 AND size > 0 '
+                    f'SELECT url, shard, "offset", size, {sha_col} FROM members WHERE "offset" >= 0 AND size > 0 '
                     f"AND url IN ({', '.join('?' * len(urls))})",
                     urls,
                 ).fetchall()
@@ -420,7 +448,17 @@ class MegalithMirror:
             raise ArchiveUnavailable(
                 f"megalith mirror: index is unreadable ({exc}) — rebuild with `argus-quarry archives mirror-index`"
             ) from exc
-        return {url: byte_range_url(shard_url(revision, shard), offset, size) for url, shard, offset, size in rows}
+        return {
+            url: (byte_range_url(shard_url(revision, shard), offset, size), sha256)
+            for url, shard, offset, size, sha256 in rows
+        }
+
+    def lookup(self, urls: Iterable[str]) -> dict[str, str]:
+        """``Flickr url -> mirror URL with its #bytes= range``, for the urls the mirror holds.
+
+        Empty when no offset index has been built: a slice then simply has no fallback.
+        """
+        return {url: mirror_url for url, (mirror_url, _sha) in self.lookup_entries(urls).items()}
 
     def status(self) -> dict[str, Any]:
         info: dict[str, Any] = {"repo": MIRROR_REPO, "indexed": self.db_path.is_file(), "members": None}

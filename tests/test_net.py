@@ -236,3 +236,81 @@ def test_get_json_still_retries_a_transient_status(tmp_path):
     with _mock_net(tmp_path, handler) as net:
         assert net.get_json("https://api.test/x") == {"ok": True}
     assert len(calls) == 2  # the 503 body is not a successful answer
+
+
+def test_exhausted_transient_statuses_preserve_http_cause_without_trailing_sleep(tmp_path, monkeypatch):
+    import pytest
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "HEAD":
+            return httpx.Response(429)
+        return httpx.Response(503)
+
+    sleeps: list[int] = []
+    with _mock_net(tmp_path, handler) as net:
+        monkeypatch.setattr(net, "_sleep_backoff", lambda attempt: sleeps.append(attempt))
+        for call, expected_status in (
+            (lambda: net.get_json("https://api.test/x"), 503),
+            (lambda: net.download(URL, tmp_path / "out.jpg"), 503),
+            (lambda: net.read_range(URL, 0, 10), 503),
+            (lambda: net.resolve_redirect(URL), 429),
+        ):
+            sleeps.clear()
+            with pytest.raises(RuntimeError) as exc_info:
+                call()
+            cause = exc_info.value.__cause__
+            assert isinstance(cause, httpx.HTTPStatusError)
+            assert cause.response.status_code == expected_status
+            assert sleeps == [0, 1]  # max_retries=3 sleeps only between attempts, never after the last
+
+
+def test_byte_range_resume_sends_if_range_and_restarts_if_shard_changed(tmp_path):
+    shard_v2 = b"X" * 100 + BODY[:100] + b"Y" * 50
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        rng = request.headers.get("range")
+        if_range = request.headers.get("if-range")
+        if if_range is not None and if_range != '"v2"':
+            return httpx.Response(200, content=shard_v2, headers={"etag": '"v2"'})
+        m = re.match(r"bytes=(\d+)-(\d+)", rng or "")
+        assert m is not None
+        first, last = int(m.group(1)), int(m.group(2))
+        return httpx.Response(
+            206,
+            content=shard_v2[first : last + 1],
+            headers={"etag": '"v2"', "content-range": f"bytes {first}-{last}/{len(shard_v2)}"},
+        )
+
+    # 1. Partial from an older revision ("v1"): If-Range triggers 200, discards stale prefix, restarts cleanly.
+    dest = _partial(tmp_path, b"OLD-" * 10, '"v1"')
+    with _mock_net(tmp_path, handler) as net:
+        res = net.download(f"{URL}#bytes=100-199", dest)
+    assert dest.read_bytes() == BODY[:100]
+    assert not res.resumed
+    assert requests[0].headers["range"] == "bytes=140-199"
+    assert requests[0].headers["if-range"] == '"v1"'
+    assert requests[1].headers["range"] == "bytes=100-199"
+    assert "if-range" not in requests[1].headers
+
+    # 2. Partial with no validator is discarded instead of resumed blindly.
+    requests.clear()
+    dest2 = tmp_path / "b.jpg"
+    dest2.with_suffix(".jpg.part").write_bytes(b"unknown-prefix")
+    with _mock_net(tmp_path, handler) as net:
+        net.download(f"{URL}#bytes=100-199", dest2)
+    assert dest2.read_bytes() == BODY[:100]
+    assert requests[0].headers["range"] == "bytes=100-199"
+
+    # 3. Matching validator resumes with If-Range and appends only the tail.
+    requests.clear()
+    dest3 = tmp_path / "c.jpg"
+    dest3.with_suffix(".jpg.part").write_bytes(BODY[:40])
+    dest3.with_suffix(".jpg.part.validator").write_text('"v2"')
+    with _mock_net(tmp_path, handler) as net:
+        res3 = net.download(f"{URL}#bytes=100-199", dest3)
+    assert dest3.read_bytes() == BODY[:100]
+    assert res3.resumed
+    assert requests[0].headers["range"] == "bytes=140-199"
+    assert requests[0].headers["if-range"] == '"v2"'

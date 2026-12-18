@@ -984,3 +984,19 @@ def test_an_anonymous_client_cannot_land_a_slice_on_a_server_armed_by_the_enviro
         assert TestClient(app).post("/archives/pd12m/fetch", json=spec).status_code == refused
         landed = archives_config.images_dir / "identity" / "Harbour"
         assert not landed.exists() or not any(landed.iterdir())
+
+
+def test_build_index_refuses_duplicate_item_ids(archives_config, pd12m_dir):
+    pd = get_archive("pd12m", archives_config)
+    before = pd.search(ArchiveQuery(ids=["a1"]))["items"]
+    assert len(before) == 1
+    cols = ("id", "url", "caption", "width", "height", "mime_type", "hash", "license", "source")
+    rows = [
+        ("dup1", "https://s3.example/d1.jpeg", "first", 100, 100, "image/jpeg", "h1", PD_ZERO, "Rijksmuseum"),
+        ("dup1", "https://s3.example/d2.jpeg", "second", 100, 100, "image/jpeg", "h2", PD_MARK, "Met"),
+    ]
+    _write_parquet(pd12m_dir / "metadata" / "pd12m.000.parquet", [dict(zip(cols, r, strict=True)) for r in rows])
+    with pytest.raises(ArchiveUnavailable, match="duplicate item ids"):
+        pd.build_index()
+    # The earlier working index is left untouched on failure.
+    assert pd.search(ArchiveQuery(ids=["a1"]))["items"] == before
