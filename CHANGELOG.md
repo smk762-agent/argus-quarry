@@ -4,6 +4,8 @@ All notable changes to argus-quarry are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-18
+
 ### Added
 
 - `argus-quarry verify --recheck-mirror` asks each mirror-landed photo's primary again (one `HEAD`). A `403` means its owner has made it private or restricted it: 0.4.0 and 0.5.0 landed such photos from the mirror. It reports them and, with `--repair`, marks them `failed` so export and `/photos` stop serving them; their files stay in the pool, and a rerun lands one again if its owner makes it public.
@@ -275,7 +277,8 @@ All notable changes to argus-quarry are recorded here. The format follows [Keep 
 
 First release: provenance-first acquisition of public-domain / CC0 portraits from Wikimedia Commons into a SQLite-tracked raw pool, with export to a curator-ready tree.
 
-[Unreleased]: https://github.com/smk762/argus-quarry/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/smk762/argus-quarry/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/smk762/argus-quarry/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/smk762/argus-quarry/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/smk762/argus-quarry/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/smk762/argus-quarry/compare/v0.3.0...v0.3.1
