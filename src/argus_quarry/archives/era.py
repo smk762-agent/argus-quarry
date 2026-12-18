@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Any
 
 import structlog
+from argus_cortex.fs import PathRefused, safe_join
 
 logger = structlog.get_logger()
 
@@ -328,7 +329,8 @@ def _logit_scale(weights: Path) -> float:
 
 # ── the scores file ──────────────────────────────────────────────────────
 def scores_path(root: Path, name: str) -> Path:
-    return root / f"{name}.era.parquet"
+    """The scores file for ``name`` under ``root``, or PathRefused when ``name`` leaves it."""
+    return safe_join(root, f"{name}.era.parquet")
 
 
 def _duckdb():
@@ -341,7 +343,10 @@ def _duckdb():
 
 def read_scores_meta(root: Path, name: str) -> dict[str, Any] | None:
     """The scores file's metadata (rows, prompts sha, built_at), or None when absent, foreign or old."""
-    path = scores_path(root, name)
+    try:
+        path = scores_path(root, name)
+    except PathRefused:
+        return None
     if not path.is_file():
         return None
     try:
@@ -410,7 +415,7 @@ def build_scores(
     stop = total if limit_rows is None else min(total, limit_rows)
 
     out_root.mkdir(parents=True, exist_ok=True)
-    parts = out_root / f".{name}.era.parts"
+    parts = safe_join(out_root, f".{name}.era.parts")
     stamp = parts / "prompts.sha256"
     # Prompts alone are not enough: parts hold scores of these exact vectors. A regenerated
     # embedding file (new model export, same row count and prompts) must not be mixed in.

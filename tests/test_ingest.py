@@ -519,6 +519,26 @@ def test_a_file_already_at_the_full_hash_name_is_reused_only_if_it_holds_the_sam
         assert (folder / full).read_bytes() == b"someone else's file"
 
 
+def test_a_short_name_orphan_of_the_same_bytes_is_reused(config):
+    url = "https://img/orphan.jpg"
+    with ProvenanceStore(config.db_path) as store:
+        engine = IngestEngine(config, store, FakeNet(assets={url: make_image_bytes(seed=61)}))
+        first = engine.ingest_record(make_record(url))
+        assert first.status == "complete"
+        folder = config.images_dir / "identity" / "Albert_Einstein"
+        short = folder / first.filename
+        assert short.is_file()
+        store._conn.execute(
+            "UPDATE photographs SET status = 'downloading', filename = NULL, sha256 = NULL, file_size = NULL WHERE id = ?",
+            (first.photo_id,),
+        )
+        store._conn.commit()
+        again = engine.ingest_record(make_record(url))
+    names = sorted(p.name for p in folder.iterdir())
+    assert again.status == "complete" and again.filename == first.filename
+    assert names == [first.filename]
+
+
 def test_fetch_summary_counts_only_outcome_statuses():
     from argus_quarry.ingest import FetchSummary, IngestOutcome
 

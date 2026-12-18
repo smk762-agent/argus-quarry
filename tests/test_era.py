@@ -287,6 +287,16 @@ def test_an_empty_embedding_matrix_publishes_an_empty_scores_file(tmp_path):
     assert ze.read_scores_meta(tmp_path, "empty")["rows"] == 0
 
 
+def test_a_score_name_cannot_leave_the_archive_directory(tmp_path):
+    path = tmp_path / "empty.npy"
+    np.save(path, np.zeros((0, DIM), np.float32))
+    out = tmp_path / "out"
+    with pytest.raises(ValueError):
+        ze.build_scores([path], out, "x/../../escape", expected_rows=0, prompts=_prompts(), chunk_rows=32)
+    assert not (tmp_path / "escape.era.parts").exists()
+    assert not (tmp_path / "escape.era.parquet").exists()
+
+
 def test_a_sample_run_leaves_the_rest_unscored(cfg):
     archive = get_archive("pd12m", cfg)
     archive.build_era(prompts=_prompts(), chunk_rows=32, limit_rows=40)

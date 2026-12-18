@@ -39,6 +39,11 @@ All notable changes to argus-quarry are recorded here. The format follows [Keep 
 
 ### Fixed
 
+- Legacy pool relocation and `verify` join a photograph's category, subject and filename with `safe_join`, so a stored `..` cannot move or open a file outside the images directory. Era scores and the semantic pointer do the same for an archive name.
+- A mirror rebuild whose new revision has not scanned every shard keeps the published index. An empty or partial rescan no longer replaces it.
+- Tar member names in ustar and GNU long-name fields decode with `surrogateescape`, so one non-UTF-8 name does not stop the shard scan.
+- A crash after a file is renamed into the pool and before its row is marked complete no longer lands a second copy under the full hash. The short-name file is reused when it already holds those bytes.
+- The static-export check reports a malformed canonical URL as a problem and continues, so the rest of the findings are still printed.
 - The upload-year SQL ladder gives the same year as the Python lookup for every photo id. Where a year turned between two neighbouring ids, the ladder could date the id before the boundary one year earlier than `upload_year` did. Each year's first id is now found with the lookup itself. The ladder built from the committed table is unchanged.
 - `byte_range_url` refuses a span of no bytes or a negative offset with `ValueError`. It used to write a fragment that did not read back as a range, so the URL meant the whole file. The mirror lookup skips an index row with no span, like a URL the mirror lacks; the index builder never writes one.
 - A subject or record whose `death_year` comes before its `birth_year`, or with any year after the current one, is refused where it enters (a seed file, a downloader), so a wrong value never reaches facets or lightbox filters. Ancient and BCE (negative) years are still accepted. Commons no longer reads a number after the current year in a file name (`IMG_2099.jpg`) as the photo's year: it takes the next plausible year in the value, or none.

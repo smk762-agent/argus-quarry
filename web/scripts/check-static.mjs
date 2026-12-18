@@ -351,10 +351,20 @@ function cspProblem(html) {
   return off.length ? `has a CSP that is not its hash-based policy (${off.join(", ")} differ)` : null;
 }
 
+/** `raw` parsed as a URL, or null when it is not one. A bad canonical is a problem, never a crash. */
+function parsedUrl(raw) {
+  try {
+    return new URL(raw);
+  } catch {
+    return null;
+  }
+}
+
 // The site's own origin, from its home page's one canonical (checked below like every page's).
 const home = join(out, "index.html");
 const homeCanonicals = existsSync(home) ? canonicalsOf(readFileSync(home, "utf8")) : [];
-const siteOrigin = homeCanonicals.length === 1 && /^https:\/\//.test(homeCanonicals[0]) ? new URL(homeCanonicals[0]).origin : undefined;
+const homeUrl = homeCanonicals.length === 1 ? parsedUrl(homeCanonicals[0]) : null;
+const siteOrigin = homeUrl && homeUrl.protocol === "https:" ? homeUrl.origin : undefined;
 for (const file of files.filter((f) => HTML_FILE.test(f))) {
   const html = readFileSync(file, "utf8");
   const csp = cspProblem(html);
@@ -365,11 +375,13 @@ for (const file of files.filter((f) => HTML_FILE.test(f))) {
   // The page's own path as the export serves it (trailingSlash): index.html is /, records/index.html is /records/.
   const own = `/${page.replace(/(?:^|\/)index\.html$/, "/").replace(/^\/+/, "")}`;
   const canonicals = canonicalsOf(html);
+  const canonical = canonicals.length === 1 ? parsedUrl(canonicals[0]) : null;
   if (canonicals.length !== 1) problems.push(`${file} has ${canonicals.length} canonical links, not one`);
   else if (
-    !/^https:\/\/[^/]+\//.test(canonicals[0]) ||
-    new URL(canonicals[0]).pathname !== own ||
-    new URL(canonicals[0]).origin !== siteOrigin // every page names a URL on the home page's origin
+    !canonical ||
+    canonical.protocol !== "https:" ||
+    canonical.pathname !== own ||
+    canonical.origin !== siteOrigin // every page names a URL on the home page's origin
   ) {
     problems.push(`${file} names ${canonicals[0].slice(0, 120)} as its canonical, not its own absolute URL (${own})`);
   }

@@ -160,11 +160,11 @@ def scan_tar(read: Callable[[int, int], bytes], *, window: int = SCAN_WINDOW) ->
         if typeflag == b"x":
             pending.update(_pax_records(get(data, size)))
         elif typeflag == b"L":
-            pending["path"] = get(data, size).rstrip(b"\0").decode("utf-8")
+            pending["path"] = _legacy_tar_name(get(data, size))
         elif typeflag in (b"0", b"\0", b"7"):
-            name = header[:100].rstrip(b"\0").decode("utf-8")
+            name = _legacy_tar_name(header[:100])
             if header[257:263] == b"ustar\0" and header[345:500].strip(b"\0"):  # POSIX only: GNU puts atime here
-                name = header[345:500].rstrip(b"\0").decode("utf-8") + "/" + name
+                name = _legacy_tar_name(header[345:500]) + "/" + name
             try:
                 size = int(pending.get("size", size))
             except ValueError:
@@ -176,6 +176,15 @@ def scan_tar(read: Callable[[int, int], bytes], *, window: int = SCAN_WINDOW) ->
         elif typeflag != b"g":  # directories, links, …: nothing to fetch
             pending = {}
         pos = data + -(-size // _BLOCK) * _BLOCK
+
+
+def _legacy_tar_name(raw: bytes) -> str:
+    """A ustar or GNU long name. Those fields have no encoding, so one odd byte must not end the scan.
+
+    PAX headers stay strict UTF-8 (the spec requires it) and are decoded in ``_pax_records``.
+    ``surrogateescape`` keeps the original bytes reversible and never raises.
+    """
+    return raw.rstrip(b"\0").decode("utf-8", "surrogateescape")
 
 
 def _tsv_safe(key: str) -> bool:
@@ -269,6 +278,18 @@ class MegalithMirror:
         os.replace(tmp, self.shards_dir / f"{shard}.tsv")
         return len(rows)
 
+    def _live_index(self) -> tuple[str | None, int]:
+        """The published index's revision and member count, or ``(None, 0)`` when there is nothing to keep."""
+        if not self.db_path.is_file():
+            return None, 0
+        try:
+            with _duckdb().connect(str(self.db_path), read_only=True) as con:
+                rev = con.execute("SELECT revision FROM meta").fetchone()
+                n = con.execute("SELECT count(*) FROM members").fetchone()[0]
+        except Exception:  # half-written or foreign file: nothing worth keeping
+            return None, 0
+        return (None if rev is None else rev[0]), int(n)
+
     def _offsets_revision(self) -> str | None:
         """The revision the scanned ``.tsv`` offsets belong to (``None`` when unrecorded)."""
         try:
@@ -350,6 +371,17 @@ class MegalithMirror:
                 f"megalith mirror: offsets were scanned at revision {scanned_at!r}, the archive is pinned at "
                 f"{revision!r}: run the mirror build to rescan (the current index is kept)"
             )
+        # A revision change deletes the old offsets before the rescan. Until that rescan has a .tsv for
+        # every shard, the live index (its own revision, its own offsets) keeps serving. Swapping in the
+        # empty or partial table would drop the fallback for every photo the new run has not reached.
+        live_rev, live_n = self._live_index()
+        scanned = self.scanned()
+        incomplete = bool(live_rev) and live_rev != revision and scanned != set(self.shards())
+        if self.db_path.is_file() and live_n and (not scanned or incomplete):
+            logger.warning(
+                "mirror_index_kept", published=live_rev, revision=revision, scanned=len(scanned), members=live_n
+            )
+            return live_n
         self.config.archive_index_dir.mkdir(parents=True, exist_ok=True)
         token = f"{os.getpid()}-{uuid.uuid4().hex[:8]}"
         tmp = self.config.archive_index_dir / f".megalith-mirror.{token}.building.duckdb"

@@ -194,6 +194,27 @@ def test_migrates_legacy_people_schema(config):
         assert store.subject_name(wid) == "Kimono"
 
 
+def test_legacy_relocate_does_not_follow_a_filename_out_of_the_pool(config):
+    with ProvenanceStore(config.db_path) as store:
+        sid = store.upsert_subject(Subject(name="Albert Einstein"))
+        photo = store.insert_pending(_photo(sid, "https://img/escape.jpg"))
+        store.mark_complete(photo, filename="ok.jpg", sha256="aa", width=1, height=1, file_size=1)
+    con = sqlite3.connect(config.db_path)
+    con.execute("UPDATE photographs SET filename = ? WHERE id = ?", ("../../../outside.jpg", photo))
+    con.execute("PRAGMA user_version = 1")
+    con.commit()
+    con.close()
+    # The flat legacy path resolves outside the pool: images/<subject>/../../../outside.jpg.
+    # The directory has to exist or the old join never sees the file and skips the move.
+    (config.images_dir / "Albert_Einstein").mkdir(parents=True)
+    escaped = config.home.parent / "outside.jpg"
+    escaped.write_bytes(b"x")
+    with ProvenanceStore(config.db_path):
+        pass
+    assert escaped.is_file()
+    assert not (config.home / "outside.jpg").exists()
+
+
 def test_iter_photographs_category_filter_is_case_insensitive(config):
     with ProvenanceStore(config.db_path) as store:
         wid = store.upsert_subject(Subject(name="Kimono", category="wardrobe"))

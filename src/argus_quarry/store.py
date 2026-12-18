@@ -24,6 +24,7 @@ import os
 import sqlite3
 from pathlib import Path
 
+from argus_cortex.fs import PathRefused, safe_join
 from argus_cortex.timestamps import utc_now_iso
 
 from argus_quarry.exif import SCAN
@@ -314,8 +315,13 @@ class ProvenanceStore:
             "WHERE ph.filename IS NOT NULL"
         ).fetchall()
         for row in rows:
-            old = images_dir / row["subject"] / row["filename"]
-            new = images_dir / row["category"] / row["subject"] / row["filename"]
+            # category, subject and filename are stored text. A ".." or absolute
+            # segment must not move a file out of the pool.
+            try:
+                old = safe_join(images_dir, f"{row['subject']}/{row['filename']}")
+                new = safe_join(images_dir, f"{row['category']}/{row['subject']}/{row['filename']}")
+            except PathRefused:
+                continue
             if old.exists() and not new.exists():
                 new.parent.mkdir(parents=True, exist_ok=True)
                 old.replace(new)

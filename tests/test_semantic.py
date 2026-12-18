@@ -11,6 +11,8 @@ duckdb = pytest.importorskip("duckdb", reason="archives extra not installed")
 np = pytest.importorskip("numpy", reason="embeddings extra not installed")
 pytest.importorskip("faiss", reason="embeddings extra not installed")
 
+from argus_cortex.fs import PathRefused  # noqa: E402
+
 from argus_quarry.archives import (  # noqa: E402
     ArchiveQuery,
     ArchiveUnavailable,
@@ -383,6 +385,12 @@ def test_index_files_are_durable_before_older_builds_are_deleted(tmp_path, monke
     expected = {f.name for f in final.iterdir()} | {building, sem.pointer_path(out, "tiny").name, out.name}
     assert expected <= synced_before, expected - synced_before
     assert not any(kind == "fsync" for kind, _ in events[removed:])
+
+
+def test_pointer_path_refuses_a_name_that_leaves_the_root(tmp_path):
+    with pytest.raises(PathRefused):
+        sem.pointer_path(tmp_path, "../escape")
+    assert not (tmp_path.parent / "escape.semantic.json").exists()
 
 
 @pytest.mark.parametrize("failing", ["pointer", "dir"])
