@@ -106,6 +106,23 @@ jobs:
             (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
             && '1' || '0' }}
 
+  # Property-based UI testing (Bombadil, #129) through argus-ci's reusable bombadil.yml: it drives a browser around the
+  # demo's static export at random for 3 minutes and checks web/bombadil/spec.ts in every state. `npm run build` writes
+  # the hash CSP; `instrument-javascript: files` leaves inline scripts alone so that CSP still hydrates the page.
+  # continue-on-error while the spec beds in (about two weeks of runs without a spurious failure).
+  bombadil:
+    uses: smk762/argus-ci/.github/workflows/bombadil.yml@7e75c0a334a5f1d3daafe35771ddaf3b6887d960 # v1.3.0
+    with:
+      working-directory: web
+      node-version: "22"
+      build-command: npm run build
+      serve-dir: out
+      specification: bombadil/spec.ts
+      time-limit: 3m
+      bombadil-version: 0.7.10
+      instrument-javascript: files
+      continue-on-error: true
+
   # The Dragonhound shared design layer (web/vendor/dh) is vendored from dragonhound.dev/brand/v1 and must not be
   # edited here. A newer upstream version is only a warning (re-sync in its own PR).
   dh-shared:
