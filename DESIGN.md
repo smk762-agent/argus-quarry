@@ -388,9 +388,12 @@ Next.js frontend, so:
   argus-cortex's `server.api_token`, one app-wide dependency (cortex ADR-0012),
   not quarry's own: every route that is not a read needs `Authorization: Bearer`,
   so a write route added later is covered without being named. A missing or
-  wrong token is `401`; with none set a write is `503`, unless `serve` binds a
-  loopback address (its default, `127.0.0.1`); once set it is required on
-  loopback too. Fail closed, never open. The token is one shared secret for the
+  wrong token is `401`; with none set a write is `503` on every host, loopback
+  included. `serve --open-without-token` is the explicit opt-in, and only when
+  `--host` is loopback (`127.0.0.1` by default). A write opened that way still
+  refuses a request that sends an `Origin` header, so a page cannot POST to
+  localhost. Once the token is set it is required on loopback too. Fail closed,
+  never open. The token is one shared secret for the
   suite's callers, not per-user auth, and plain HTTP carries it readably, so a
   server that writes still belongs on a trusted network, or behind TLS (README,
   "HTTP server"). The CLI's `archives fetch` runs locally and needs none.

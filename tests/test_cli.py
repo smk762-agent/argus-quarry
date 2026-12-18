@@ -160,18 +160,38 @@ def _serve(monkeypatch, *args: str):
     return result, seen
 
 
-def test_serve_binds_loopback_by_default_and_writes_open_only_there(monkeypatch, tmp_path):
-    """cortex ADR-0012: loopback unless told otherwise, and no token needed only where nothing else can reach."""
+def test_serve_binds_loopback_by_default_and_writes_stay_closed_without_a_token(monkeypatch, tmp_path):
+    """Loopback is the default bind. Writes still need the token there, unless --open-without-token."""
+    from argus_cortex import settings
+
+    empty = tmp_path / "empty.env"
+    empty.write_text("")
+    empty.chmod(0o600)
+    monkeypatch.setenv(settings.ENV_FILE_VAR, str(empty))
+    monkeypatch.delenv("ARGUS_QUARRY_API_TOKEN", raising=False)
     monkeypatch.setenv("QUARRY_HOME", str(tmp_path / "q"))
+
+    def shown(result) -> str:
+        return result.output + (result.stderr or "")
+
     result, seen = _serve(monkeypatch)
-    assert result.exit_code == 0, result.output
-    assert seen["host"] == "127.0.0.1" and seen["create_app"]["open_without_token"] is True
-    assert "ARGUS_QUARRY_API_TOKEN" not in result.output
+    assert result.exit_code == 0, shown(result)
+    assert seen["host"] == "127.0.0.1" and seen["create_app"]["open_without_token"] is False
+    assert "ARGUS_QUARRY_API_TOKEN is not set" in shown(result)
+
+    result, seen = _serve(monkeypatch, "--open-without-token")
+    assert result.exit_code == 0, shown(result)
+    assert seen["create_app"]["open_without_token"] is True
+    assert "is not set" not in shown(result)
+
+    result, seen = _serve(monkeypatch, "--host", "0.0.0.0", "--open-without-token")
+    assert result.exit_code == 2
+    assert "--open-without-token applies only to a loopback --host" in shown(result)
 
     result, seen = _serve(monkeypatch, "--host", "0.0.0.0")
     assert seen["host"] == "0.0.0.0" and seen["create_app"]["open_without_token"] is False
-    assert "ARGUS_QUARRY_API_TOKEN is not set and --host 0.0.0.0 is not loopback" in result.output
+    assert "ARGUS_QUARRY_API_TOKEN is not set" in shown(result)
 
     monkeypatch.setenv("ARGUS_QUARRY_API_TOKEN", "t" * 40)
     result, _ = _serve(monkeypatch, "--host", "0.0.0.0")
-    assert "is not set" not in result.output
+    assert "is not set" not in shown(result)

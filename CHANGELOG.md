@@ -26,6 +26,7 @@ All notable changes to argus-quarry are recorded here. The format follows [Keep 
 
 ### Changed
 
+- **A write needs `ARGUS_QUARRY_API_TOKEN` on loopback too.** `serve` no longer leaves `POST /archives/{name}/fetch` open because `--host` is `127.0.0.1`. With the token unset the route is `503` on every host. `--open-without-token` is the explicit exception, and only for a loopback `--host`; a request that sends an `Origin` header is still `403`, so a page cannot POST to localhost. **Upgrading:** a laptop `serve` that fetched without a token now needs the token, or that flag.
 - CI checks that `main` follows `dev`: a pull request into `main` must be this repo's release PR from `dev`, and a push to `main` must already be on `dev` or a release merge of `dev`'s tree (`.github/workflows/branch-rules.yml`).
 - **argus-cortex 0.22** (`>=0.22.0,<0.23`; was 0.20).
 - **argus-cortex 0.20** (was 0.16). `/health` and the export sidecar's `provenance` block are unchanged: cortex added no field to `ServiceHealth` or `Provenance` between 0.16.1 and 0.20.0. Quarry reads no suite file and holds no GPU lock or broker token, so cortex 0.20's upgrade steps for those don't apply to it.
@@ -42,6 +43,7 @@ All notable changes to argus-quarry are recorded here. The format follows [Keep 
 
 ### Fixed
 
+- Hosted demo `check-static`: the site origin is the pinned `SITE_URL` in `siteMetadata.ts`, not the home page's canonical. A build whose pages, including home, name some other origin fails, and so does an `og:image` or `twitter:image` on that origin.
 - Legacy pool relocation and `verify` join a photograph's category, subject and filename with `safe_join`, so a stored `..` cannot move or open a file outside the images directory. Era scores and the semantic pointer do the same for an archive name.
 - A mirror rebuild whose new revision has not scanned every shard keeps the published index. An empty or partial rescan no longer replaces it.
 - Tar member names in ustar and GNU long-name fields decode with `surrogateescape`, so one non-UTF-8 name does not stop the shard scan.
@@ -75,7 +77,7 @@ All notable changes to argus-quarry are recorded here. The format follows [Keep 
 - Hosted demo `check-static`: an image, font, media or archive file skips the path-and-address scan only if its bytes start with that format's signature (a NUL byte no longer exempts text), PDFs are always scanned, and the private denylist is checked in every file. The opsec gate numbers lines from one index instead of re-splitting the text per hit.
 - Demo deploy: staging deploys from CI and from a manual run share one concurrency group and are never cancelled mid-upload; a CI run for a commit that is no longer `dev`'s tip skips its deploy; a `v*` tag deploys to production only if its commit is on `dev` and passed CI.
 - Release workflow: a re-run sets the GitHub Release's prerelease flag from the tag, as the first run does.
-- Docs: `POST /archives/{name}/fetch` needs `Authorization: Bearer $ARGUS_QUARRY_API_TOKEN` when that token is set (including on loopback); with it unset a write is `503` off loopback and open only on loopback (README, DESIGN §9). `oversize` is in DESIGN §5's status list; DESIGN §8 shows the consumers' read-only `QUARRY_HOME` mount; `exif` means no scanner named, and a date is the shot's only where `capture_medium` is `digital`.
+- Docs: `POST /archives/{name}/fetch` needs `Authorization: Bearer $ARGUS_QUARRY_API_TOKEN` on every host, including loopback; with it unset a write is `503`. `--open-without-token` is the loopback-only exception (README, DESIGN §9). `oversize` is in DESIGN §5's status list; DESIGN §8 shows the consumers' read-only `QUARRY_HOME` mount; `exif` means no scanner named, and a date is the shot's only where `capture_medium` is `digital`.
 - A Megalith item whose photo page URL names no Flickr owner gets no photographer and an attribution that names only the dataset, instead of an empty photographer and `Flickr user  via Megalith-10m`.
 - `scripts/film_digital_set.py`: the drawn candidates come back grouped by stratum in their seeded order, so walking them to replace rejects picks the same images on every run with the same seed.
 - `ProvenanceStore.counts_by` runs one literal query per groupable column (`source`, `licence`, `status`, `category`); no column name is spliced into SQL.

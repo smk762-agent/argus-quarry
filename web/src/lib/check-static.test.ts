@@ -464,6 +464,15 @@ describe("check-static", () => {
     expect(stderr).not.toContain("ok.svg");
   });
 
+  it("refuses a foreign origin even when home and every page name it", () => {
+    const head = '<link rel="canonical" href="https://other.example/"/>';
+    const body = '<meta property="og:image" content="https://other.example/og.png">';
+    const r = check(exportWith(body, head));
+    expect(r.ok).toBe(false);
+    expect(r.stderr).toContain("https://other.example/");
+    expect(r.stderr).toContain("https://other.example/og.png");
+  });
+
   it("refuses a page whose canonical names another origin than the home page's", () => {
     const out = exportWith();
     mkdirSync(join(out, "records"));
