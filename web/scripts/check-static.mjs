@@ -353,9 +353,10 @@ function cspProblem(html) {
 
 // The site's own origin, from its home page's one canonical (checked below like every page's).
 const home = join(out, "index.html");
-const homeCanonicals = existsSync(home) ? canonicalsOf(readFileSync(home, "utf8")) : [];
+const homeIsFile = existsSync(home) && !lstatSync(home).isSymbolicLink();
+const homeCanonicals = homeIsFile ? canonicalsOf(readFileSync(home, "utf8")) : [];
 const siteOrigin = homeCanonicals.length === 1 && /^https:\/\//.test(homeCanonicals[0]) ? new URL(homeCanonicals[0]).origin : undefined;
-for (const file of files.filter((f) => HTML_FILE.test(f))) {
+for (const file of files.filter((f) => HTML_FILE.test(f) && !lstatSync(f).isSymbolicLink())) {
   const html = readFileSync(file, "utf8");
   const csp = cspProblem(html);
   if (csp) problems.push(`${file} ${csp}`);

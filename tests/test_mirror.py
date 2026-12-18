@@ -510,6 +510,8 @@ def test_consolidate_never_stamps_stale_offsets_with_the_current_revision(mirror
     (mirror.work_dir / "REVISION").write_text("someotherrevision\n")  # metadata re-fetched since
     with pytest.raises(ArchiveUnavailable, match="current index is kept"):
         mirror.consolidate()  # never stamps the old offsets with the new revision, nor empties the index
+    with duckdb.connect(str(mirror.db_path), read_only=True) as con:
+        assert con.execute("SELECT revision FROM meta").fetchone()[0] == REV
     assert mirror.lookup([_flickr(p) for p in images]) == served  # the live, self-consistent index still serves
 
 

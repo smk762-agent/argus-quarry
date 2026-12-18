@@ -234,6 +234,57 @@ def test_index_from_older_schema_asks_for_rebuild(archives_config):
         pd.search(ArchiveQuery())
 
 
+def test_a_ranked_hit_with_no_items_row_is_an_error():
+    from types import SimpleNamespace
+
+    from argus_quarry.archives.base import ITEM_FIELDS, Archive
+
+    con = duckdb.connect()
+    cols = ", ".join(f"CAST(NULL AS VARCHAR) AS {name}" for name in ITEM_FIELDS)
+    con.execute(f"CREATE TABLE items AS SELECT {cols}, CAST(NULL AS BIGINT) AS pos WHERE false")
+    with pytest.raises(ArchiveUnavailable, match="no items row"):
+        Archive._rows_at(con, [SimpleNamespace(pos=5, score=0.5)])
+    con.close()
+
+
+def test_museum_status_closes_the_harvest_file(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from argus_quarry.archives.base import Archive
+
+    cache = tmp_path / "cache.jsonl"
+    cache.write_text("a\n")
+
+    class _Handle:
+        exited = False
+
+        def __iter__(self):
+            return iter(["a\n"])
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            self.exited = True
+            return False
+
+    handle = _Handle()
+    real_open = Path.open
+
+    def tracking(self, *args, **kwargs):
+        if self == cache:
+            return handle
+        return real_open(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", tracking)
+    archive = SimpleNamespace(museums=("met",), name="pd12m", config=SimpleNamespace(archive_index_dir=tmp_path))
+    monkeypatch.setattr("argus_quarry.archives.base.mu.cache_path", lambda *_a: cache)
+    monkeypatch.setattr("argus_quarry.archives.base.mu.museum_path", lambda *_a: tmp_path / "missing.parquet")
+    info = Archive.museum_status(archive)
+    assert info["harvested_objects"] == 1
+    assert handle.exited
+
+
 def test_index_from_newer_schema_says_newer(archives_config):
     from argus_quarry.archives.base import INDEX_SCHEMA
 

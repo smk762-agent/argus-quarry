@@ -89,6 +89,19 @@ describe("check-static", () => {
     expect(r).toEqual({ ok: true, stderr: "" });
   });
 
+  it("reports an html symlink instead of crashing on it", () => {
+    const out = exportWith();
+    rmSync(join(out, "index.html"));
+    symlinkSync("missing.html", join(out, "index.html"));
+    symlinkSync("missing.html", join(out, "page.html"));
+    const { ok, stderr } = check(out);
+    expect(ok).toBe(false);
+    expect(stderr).toContain("index.html is a symlink");
+    expect(stderr).toContain("page.html is a symlink");
+    expect(stderr).not.toContain("TypeError");
+    expect(stderr).not.toContain("ENOENT");
+  });
+
   it("refuses a symlink under tape/, whatever it points at", () => {
     const out = exportWith();
     const secret = join(out, "..", `${out.split("/").pop()}-secret.webp`);
