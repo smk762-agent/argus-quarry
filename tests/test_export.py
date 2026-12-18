@@ -260,6 +260,14 @@ def test_the_likeness_mark_fails_closed_for_any_category_not_known_to_show_no_pe
     assert likeness_mark(category)["likeness_consent"] is False
 
 
+def test_likeness_mark_collapses_internal_whitespace(monkeypatch):
+    import argus_quarry.export as export
+
+    monkeypatch.setattr(export, "NO_LIKENESS_CATEGORIES", frozenset({"street scene"}))
+    assert export.likeness_mark("street  scene") == {}
+    assert export.likeness_mark("street\tscene") == {}
+
+
 @pytest.mark.parametrize("category", ["wardrobe", "setting", "concept", "Setting "])
 def test_a_category_known_to_show_no_person_carries_no_mark(category):
     from argus_quarry.export import likeness_mark

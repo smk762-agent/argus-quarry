@@ -58,7 +58,11 @@ ANCHORS = 64
 
 
 def anchor_positions(rows: int) -> list[int]:
-    """The rows a build records the item id of: :data:`ANCHORS` evenly spaced over ``rows``, ends included."""
+    """Distinct rows a build records the item id of, ends included.
+
+    Up to :data:`ANCHORS`, evenly spaced. A shorter matrix has fewer distinct rows, so the
+    result is ``min(ANCHORS, rows)`` long, and empty when ``rows`` is not positive.
+    """
     if rows <= 0:
         return []
     return sorted({round(i * (rows - 1) / max(ANCHORS - 1, 1)) for i in range(ANCHORS)})

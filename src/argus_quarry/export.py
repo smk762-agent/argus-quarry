@@ -79,7 +79,10 @@ def likeness_mark(category: str) -> dict:
     """``likeness_consent: false`` and its note unless ``category`` is one known to show no person
     (:data:`NO_LIKENESS_CATEGORIES`, compared case- and space-insensitively): an unknown category is marked.
     The sidecar and the ``/photos`` API both carry it, so a consumer reading either one sees the same mark."""
-    if (category or "").strip().casefold() in NO_LIKENESS_CATEGORIES:
+    # Collapse internal whitespace too: the docstring's space-insensitive match, not only strip().
+    key = " ".join((category or "").split()).casefold()
+    known = {" ".join(name.split()).casefold() for name in NO_LIKENESS_CATEGORIES}
+    if key in known:
         return {}
     return {
         "likeness_consent": False,

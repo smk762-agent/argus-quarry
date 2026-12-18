@@ -1,0 +1,45 @@
+name: branch rules
+
+# main follows dev. A pull request into main must be this repo's release PR from dev.
+# A push to main must already be on dev, or a release merge whose tree is dev's.
+# See CLAUDE.md "Branches".
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  main-follows-dev:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: a pull request into main comes from this repo's dev
+        if: github.event_name == 'pull_request'
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          set -eu
+          if [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ] || [ "$HEAD_REF" != dev ]; then
+            echo "a pull request into main must come from this repo's dev (the release PR)" >&2
+            exit 1
+          fi
+      - name: a push to main is already on dev, or a release merge of dev's tree
+        if: github.event_name == 'push'
+        run: |
+          set -eu
+          git fetch origin dev
+          if git merge-base --is-ancestor HEAD origin/dev; then
+            exit 0
+          fi
+          # A release merge: the second parent is on dev and the tree matches that parent.
+          git rev-parse --verify --quiet HEAD^2 >/dev/null
+          git merge-base --is-ancestor HEAD^2 origin/dev
+          git diff --quiet HEAD^2 HEAD
