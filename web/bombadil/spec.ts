@@ -118,7 +118,8 @@ const page = extract((state): Page => {
       return false;
     }
   };
-  const back = Array.from(doc.querySelectorAll("a")).find((a) => (a.textContent ?? "").includes("Candidates"));
+  // The header also has a "Candidates" link to `/records/` with no query; Back is the record nav's "← Candidates".
+  const back = Array.from(doc.querySelectorAll("a")).find((a) => (a.textContent ?? "").includes("← Candidates"));
   const prev = Array.from(doc.querySelectorAll("a")).find((a) => (a.textContent ?? "").includes("Prev"));
   const next = Array.from(doc.querySelectorAll("a")).find((a) => (a.textContent ?? "").includes("Next"));
   const navKeepsFilter =
@@ -177,7 +178,12 @@ export const recordPageShowsALicence = always(
 );
 
 // Prev, Next and Back links keep the current filter, and the position "i of n" has 1 ≤ i ≤ n.
-export const recordNavKeepsTheFilter = always(() => page.current.navKeepsFilter);
+// The static HTML prerenders those links unfiltered; the query is applied after hydration.
+export const recordNavKeepsTheFilter = always(
+  now(() => page.current.onRecord && !page.current.navKeepsFilter).implies(
+    eventually(() => !page.current.onRecord || page.current.navKeepsFilter).within(3, "seconds"),
+  ),
+);
 export const recordPositionIsInRange = always(() => {
   const pos = page.current.position;
   if (!page.current.onRecord || pos === null) return true;
