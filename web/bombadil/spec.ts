@@ -102,14 +102,19 @@ const page = extract((state): Page => {
   const recordImages = path.startsWith("/record/") ? doc.querySelectorAll("figure img").length : 0;
   const noImageExplanation = /did not download it and this site does not show it/.test(doc.body?.textContent ?? "");
 
-  const posText = Array.from(doc.querySelectorAll("nav span"))
-    .map((el) => (el.textContent ?? "").trim())
-    .find((t) => /^\d+ of \d+$/.test(t));
-  const posMatch = posText ? /^(\d+) of (\d+)$/.exec(posText) : null;
+  // The record nav: the <nav> holding "n of N" (Prev and Next), and the Back link beside it.
+  const positionIn = (el: Element) => /^(\d+) of (\d+)$/.exec((el.textContent ?? "").trim());
+  const posSpan = Array.from(doc.querySelectorAll("nav span")).find((el) => positionIn(el));
+  const posMatch = posSpan ? positionIn(posSpan) : null;
   const position = posMatch ? { n: Number(posMatch[1]), total: Number(posMatch[2]) } : null;
+  const stepNav = posSpan?.closest("nav") ?? null;
 
-  const keep = (href: string | null) => {
-    if (!href) return true;
+  const linkIn = (root: Element | null, label: RegExp) =>
+    Array.from(root?.querySelectorAll("a") ?? []).find((a) => label.test((a.textContent ?? "").trim()));
+  // A link that isn't there keeps nothing: only a cross-origin one is exempt.
+  const keeps = (a: Element | undefined) => {
+    const href = a?.getAttribute("href");
+    if (!href) return false;
     try {
       const url = new URL(href, loc.href);
       if (url.origin !== loc.origin) return true;
@@ -119,11 +124,10 @@ const page = extract((state): Page => {
     }
   };
   // The header also has a "Candidates" link to `/records/` with no query; Back is the record nav's "← Candidates".
-  const back = Array.from(doc.querySelectorAll("a")).find((a) => (a.textContent ?? "").includes("← Candidates"));
-  const prev = Array.from(doc.querySelectorAll("a")).find((a) => (a.textContent ?? "").includes("Prev"));
-  const next = Array.from(doc.querySelectorAll("a")).find((a) => (a.textContent ?? "").includes("Next"));
-  const navKeepsFilter =
-    !path.startsWith("/record/") || (keep(back?.getAttribute("href") ?? null) && keep(prev?.getAttribute("href") ?? null) && keep(next?.getAttribute("href") ?? null));
+  const back = linkIn(stepNav?.parentElement ?? null, /^← Candidates( \(.*\))?$/);
+  // A list of one record has no Prev or Next.
+  const steps = position && position.total > 1 ? [linkIn(stepNav, /^← Prev$/), linkIn(stepNav, /^Next →$/)] : [];
+  const navKeepsFilter = !path.startsWith("/record/") || (position !== null && [back, ...steps].every(keeps));
 
   return {
     path,
@@ -177,7 +181,7 @@ export const recordPageShowsALicence = always(
   ),
 );
 
-// Prev, Next and Back links keep the current filter, and the position "i of n" has 1 ≤ i ≤ n.
+// A record page has its Back, Prev and Next links and each keeps the current filter, and the position "i of n" has 1 ≤ i ≤ n.
 // The static HTML prerenders those links unfiltered; the query is applied after hydration.
 export const recordNavKeepsTheFilter = always(
   now(() => page.current.onRecord && !page.current.navKeepsFilter).implies(
