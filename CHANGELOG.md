@@ -4,6 +4,10 @@ All notable changes to argus-quarry are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Changed
+
+- **Python 3.12 is the floor, and 3.13 the version to run** (`requires-python = ">=3.12"`, was `>=3.11`). The image is built on `python:3.13-slim` (was 3.12), CI tests 3.12 and 3.13, and the release install check covers both. **Migration:** a virtualenv on 3.11 has to be made again (`rm -rf .venv && make dev`).
+
 ### Added
 
 - Bombadil now explores the hosted demo's static replay (#129). CI runs `web/bombadil/spec.ts` for three minutes on every PR; a violation is reported without failing the job while the spec beds in.

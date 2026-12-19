@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # /// script
-# requires-python = ">=3.11"
+# requires-python = ">=3.12"
 # dependencies = ["packaging>=23"]
 # ///
 """Check that CHANGELOG.md is ready to release.

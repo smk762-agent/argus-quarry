@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # /// script
-# requires-python = ">=3.11"
+# requires-python = ">=3.12"
 # dependencies = ["huggingface_hub>=0.34"]
 # ///
 """Archive the metadata of two large public-domain image datasets — no photos.
