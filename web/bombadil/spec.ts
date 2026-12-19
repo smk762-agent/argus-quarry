@@ -1,16 +1,16 @@
 // Bombadil specification for the hosted demo's static export (#129).
 //
-// Bombadil drives a real browser around `out/` (from `npm run build`) at random (clicks, typing, scrolling,
-// back/reload and viewport resizes) and checks every property below in each state it reaches. CI runs it on every
-// PR through argus-ci's reusable bombadil.yml (.github/workflows/ci.yml, job `bombadil`); locally, from web/:
+// Bombadil drives a real browser around `out/` at random (clicks, typing, scrolling, back/reload and viewport
+// resizes) and checks every property below in each state it reaches. CI runs it on every PR through argus-ci's
+// reusable bombadil.yml (.github/workflows/ci.yml, job `bombadil`); locally, from web/:
 //
-//   npm run build
-//   npx serve is not used: bombadil.yml's static server resolves trailing-slash routes.
-//   npx bombadil browser test --headless --no-sandbox --time-limit 3m --instrument-javascript files \
+//   npx next build
+//   npx bombadil browser test --headless --no-sandbox --time-limit 3m \
 //     --output-path bombadil-output http://127.0.0.1:4173/ bombadil/spec.ts
 //
-// `instrument-javascript: files` keeps the hash CSP intact: instrumenting inline scripts would change their bytes,
-// the browser would block them, React would never hydrate, and every property here would hold vacuously.
+// `npx next build`, not `npm run build`: Bombadil rewrites inline scripts to instrument them, so their hashes no
+// longer match the export's hash CSP, the browser blocks them and React never hydrates. The CI job can use
+// `npm run build` once argus-ci's bombadil.yml passes `instrument-javascript: files` through.
 //
 // A violation exits 2 and prints a `--reproduce` command; `npx bombadil browser inspect bombadil-output` steps
 // through the trace. The demo is a recorded tape with no backend, so random clicks can't change anything but the view.
