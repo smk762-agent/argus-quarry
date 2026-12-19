@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import errno
 import sqlite3
+from pathlib import Path
 
 import pytest
 
@@ -18,6 +20,31 @@ def test_has_wal_content_reads_the_sidecar_beside_the_db(tmp_path):
     nested.mkdir()
     (nested / "portraits.sqlite").write_bytes(b"db")
     assert has_wal_content(nested / "portraits.sqlite") is False
+
+
+def test_has_wal_content_assumes_content_when_the_sidecar_cannot_be_stated(tmp_path, monkeypatch):
+    real_stat = Path.stat
+
+    def failing_stat(self, **kwargs):
+        if self.name.endswith("-wal"):
+            raise OSError(errno.EIO, "I/O error")
+        return real_stat(self, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", failing_stat)
+    assert has_wal_content(tmp_path / "portraits.sqlite") is True
+
+
+def test_open_readable_refuses_immutable_when_the_wal_cannot_be_checked(config, read_only_dir, tmp_path_factory):
+    """A -wal linking out of the pool is refused by the path check, so it cannot be ruled out."""
+    with ProvenanceStore(config.db_path) as store:
+        store.upsert_subject(Subject(name="Albert Einstein"))
+    outside = tmp_path_factory.mktemp("elsewhere") / "wal"
+    outside.write_bytes(b"")
+    config.db_path.with_name(f"{config.db_path.name}-wal").symlink_to(outside)
+
+    read_only_dir(config.home)
+    with pytest.raises(ProvenanceUnavailable):
+        ProvenanceStore.open_readable(config.db_path).close()
 
 
 def test_upsert_subject_is_idempotent_and_merges(config):

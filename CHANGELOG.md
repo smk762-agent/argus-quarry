@@ -12,6 +12,10 @@ All notable changes to argus-quarry are recorded here. The format follows [Keep 
 
 - Bombadil now explores the hosted demo's static replay (#129). CI runs `web/bombadil/spec.ts` for three minutes on every PR; a violation is reported without failing the job while the spec beds in.
 
+### Fixed
+
+- A read-only mount no longer opens the provenance DB as immutable when its `-wal` cannot be checked (a `stat` error, or a path the safety check refuses). Only a missing or empty `-wal` counts as none, so committed rows are never silently left out.
+
 ## [0.6.0] - 2026-12-18
 
 ### Added
