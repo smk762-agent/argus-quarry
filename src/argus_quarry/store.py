@@ -103,13 +103,19 @@ _RELOCATION_PENDING = 1
 
 
 def has_wal_content(db_path: Path) -> bool:
-    """True if a non-empty ``-wal`` sits beside the DB (commits an immutable open would miss)."""
+    """True if a ``-wal`` beside the DB holds, or may hold, commits an immutable open would miss.
+
+    Only a missing sidecar or an empty one is False. A sidecar that cannot be checked
+    (``stat`` fails, or the path is refused) counts as content.
+    """
     try:
         # The sidecar name is the DB's own basename plus ``-wal``, joined under the DB's directory.
         wal = safe_join(db_path.parent, f"{db_path.name}-wal")
         return wal.stat().st_size > 0
-    except (OSError, PathRefused, ValueError):
+    except FileNotFoundError:
         return False
+    except (OSError, PathRefused, ValueError):
+        return True
 
 
 class ProvenanceStore:
@@ -216,7 +222,7 @@ class ProvenanceStore:
 
         if has_wal_content(path):
             raise ProvenanceUnavailable(
-                f"{path} has an un-checkpointed WAL that cannot be read from a read-only mount; "
+                f"{path} has (or may have) an un-checkpointed WAL that cannot be read from a read-only mount; "
                 "checkpoint it, or mount the pool directory writable"
             ) from ro_error
         try:
