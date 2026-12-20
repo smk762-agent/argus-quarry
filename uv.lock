@@ -35,14 +35,14 @@ wheels = [
 
 [[package]]
 name = "argus-cortex"
-version = "0.22.0"
+version = "0.23.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/62/74/02332ccfc985e208c75fd5302a7abc42808f2c265e2e7ec38ef426519611/argus_cortex-0.22.0.tar.gz", hash = "sha256:3173aa450811ed32c8bd24992126879a9fcf3415751a8eb1d43e9cfbfea4c0a4", size = 584496, upload-time = "2026-12-14T02:49:30.706Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9f/30/897af7f369da8f52e0eedbd88e1cc456db8502f8d9cf6c209e94ebaa9103/argus_cortex-0.23.0.tar.gz", hash = "sha256:ec06c7f9c40cc73a9817e54132f31ffb17c6f55e03034508b0b9025c3f718185", size = 615902, upload-time = "2026-12-20T07:10:38.383Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/fe/47/d1c5ac6145fbf24865144e5f47097ecaeed041c0e72672bac92e4a1a2314/argus_cortex-0.22.0-py3-none-any.whl", hash = "sha256:cfcbd42c09d09ce4bab7363edb7825a8bbbff803bc45c3d631f1e30fce2dbf26", size = 228507, upload-time = "2026-12-14T02:49:29.374Z" },
+    { url = "https://files.pythonhosted.org/packages/88/d3/0acb4cead5e083843e8b75a8bca2bc1f2f8c99948217d7cac7af1ef53356/argus_cortex-0.23.0-py3-none-any.whl", hash = "sha256:d14b36092f428e0ba2161895acbc76e5eeb0b802e5cddaba1ef975edcbf6f1ce", size = 243490, upload-time = "2026-12-20T07:10:36.747Z" },
 ]
 
 [package.optional-dependencies]
@@ -117,10 +117,10 @@ server = [
 
 [package.metadata]
 requires-dist = [
-    { name = "argus-cortex", specifier = ">=0.22.0,<0.23" },
-    { name = "argus-cortex", extras = ["server"], marker = "extra == 'all'", specifier = ">=0.22.0,<0.23" },
-    { name = "argus-cortex", extras = ["server"], marker = "extra == 'dev'", specifier = ">=0.22.0,<0.23" },
-    { name = "argus-cortex", extras = ["server"], marker = "extra == 'server'", specifier = ">=0.22.0,<0.23" },
+    { name = "argus-cortex", specifier = ">=0.23.0,<0.24" },
+    { name = "argus-cortex", extras = ["server"], marker = "extra == 'all'", specifier = ">=0.23.0,<0.24" },
+    { name = "argus-cortex", extras = ["server"], marker = "extra == 'dev'", specifier = ">=0.23.0,<0.24" },
+    { name = "argus-cortex", extras = ["server"], marker = "extra == 'server'", specifier = ">=0.23.0,<0.24" },
     { name = "certifi", specifier = ">=2026.10.19" },
     { name = "duckdb", marker = "extra == 'all'", specifier = ">=1.1" },
     { name = "duckdb", marker = "extra == 'archives'", specifier = ">=1.1" },

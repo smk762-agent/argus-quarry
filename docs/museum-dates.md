@@ -32,7 +32,7 @@ argus-quarry archives museum pd12m                # the rest: resumable, stop an
 argus-quarry archives search pd12m --museum-year-min 1850 --museum-year-max 1899 --q portrait
 ```
 
-The harvest fetches the Met's id list once (`/objects`; the paginated search caps at 10,000 hits), then one `/objects/{id}` per object. Answers are appended to `$QUARRY_HOME/cache/archives/pd12m.met.jsonl` and compiled into `pd12m.museum.parquet` (image uuid → object), which every `archives index` joins.
+The harvest fetches the Met's id list once (`/objects`; the paginated search caps at 10,000 hits), then one `/objects/{id}` per object. Answers are appended to `$ARGUS_QUARRY_HOME/cache/archives/pd12m.met.jsonl` and compiled into `pd12m.museum.parquet` (image uuid → object), which every `archives index` joins.
 
 **Rate and blocks.** The Met's documentation allows 80 requests a second, but its firewall (Imperva) answers `403` once an IP has made a few hundred requests in a short window. That happened at 10/s and at 2/s alike. It lets the IP back in after a pause. At the default of 1 request/second, a 47-minute run had no blocks. A `403`/`410`, or a non-JSON page where JSON belongs, is never cached as "gone" (only a `404` is). The harvest pauses `--block-wait` seconds (default 300) and resumes, and gives up after 50 blocks. An early test run recorded firewall refusals as deleted objects, which is why this matters.
 

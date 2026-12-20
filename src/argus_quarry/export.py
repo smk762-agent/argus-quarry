@@ -181,7 +181,7 @@ def export_tree(
     # side-car dirs (or publish into them).
     home = config.home
     if _within(dest_root, home) or _within(home, dest_root):
-        raise ValueError(f"export dest {dest_root} overlaps $QUARRY_HOME {home}; publish outside the raw pool")
+        raise ValueError(f"export dest {dest_root} overlaps $ARGUS_QUARRY_HOME {home}; publish outside the raw pool")
     result = ExportResult(dest=str(dest_root), mode=mode)
     claimed: dict[Path, str] = {}  # sidecar -> the filename that owns it this run
 

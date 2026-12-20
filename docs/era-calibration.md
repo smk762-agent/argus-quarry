@@ -4,8 +4,8 @@ How far to trust `clip_era` and `clip_kind` (#19). The raw numbers are in [era-c
 
 ```bash
 uv run --no-sync python scripts/calibrate_era.py \
-    --index $QUARRY_HOME/cache/archives/pd12m.duckdb \
-    --vectors $QUARRY_HOME/cache/archives/pd12m.semantic.<token>/vectors.f16.npy \
+    --index $ARGUS_QUARRY_HOME/cache/archives/pd12m.duckdb \
+    --vectors $ARGUS_QUARRY_HOME/cache/archives/pd12m.semantic.<token>/vectors.f16.npy \
     --out era-calibration.json            # --write-bias re-fits and stores the biases
 ```
 
@@ -74,4 +74,4 @@ A 1M-row sample run (the first rows of the archive, scored from the NAS share in
 
 ## Reproducing the full pass
 
-`argus-quarry archives era pd12m` scores all 12.4M rows in chunks of 65,536 (about 200 MB each). It writes each chunk under `$QUARRY_HOME/cache/archives/.pd12m.era.parts/` as it goes, so an interrupted run resumes. When done, it publishes `pd12m.era.parquet` atomically and rebuilds the metadata index. From the NAS share, expect about 9 minutes plus a 1-minute reindex, with peak memory around 3.3 GB (the reindex). With a semantic build present, it reads the local float16 copy instead.
+`argus-quarry archives era pd12m` scores all 12.4M rows in chunks of 65,536 (about 200 MB each). It writes each chunk under `$ARGUS_QUARRY_HOME/cache/archives/.pd12m.era.parts/` as it goes, so an interrupted run resumes. When done, it publishes `pd12m.era.parquet` atomically and rebuilds the metadata index. From the NAS share, expect about 9 minutes plus a 1-minute reindex, with peak memory around 3.3 GB (the reindex). With a semantic build present, it reads the local float16 copy instead.

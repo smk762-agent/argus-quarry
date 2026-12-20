@@ -35,7 +35,7 @@ def _split_csv(value: str | None) -> list[str] | None:
 
 
 def _open_reader(config):
-    """Open the pool for a read-only command, tolerating a `:ro` $QUARRY_HOME.
+    """Open the pool for a read-only command, tolerating a `:ro` $ARGUS_QUARRY_HOME.
 
     `list`/`stats`/`export`/`verify` never write, so they must not fail just
     because the pool is mounted read-only (issue #5). Only an absent DB falls
@@ -319,14 +319,14 @@ def serve(
     cors_origin: list[str] = Option(
         [],
         "--cors-origin",
-        help="Allowed CORS origin (repeatable; implies CORS; or QUARRY_CORS_ORIGINS). "
+        help="Allowed CORS origin (repeatable; implies CORS; or ARGUS_QUARRY_CORS_ORIGINS). "
         "Needed for the studio to POST archive fetches, which are never granted to '*'.",
     ),
 ) -> None:
     """Start the provenance API (FastAPI) on :8102.
 
-    The pool root comes from $QUARRY_HOME (default ./quarry), same as every
-    other command. Read-only except the opt-in archive slice fetch (QUARRY_ALLOW_FETCH=1), which, like any
+    The pool root comes from $ARGUS_QUARRY_HOME (default ./quarry), same as every
+    other command. Read-only except the opt-in archive slice fetch (ARGUS_QUARRY_ALLOW_FETCH=1), which, like any
     route that is not a read, needs Authorization: Bearer $ARGUS_QUARRY_API_TOKEN, including on loopback.
     --open-without-token is the explicit exception, and only for a loopback --host — see DESIGN.md section 9.
     """
@@ -387,14 +387,14 @@ app.add_typer(archives_app, name="archives")
 
 @archives_app.command("status")
 def archives_status() -> None:
-    """Show which archives are configured (QUARRY_<NAME>_DIR) and indexed."""
+    """Show which archives are configured (ARGUS_QUARRY_<NAME>_DIR) and indexed."""
     from argus_quarry.archives import available_archives, get_archive
     from argus_quarry.config import QuarryConfig
 
     config = QuarryConfig.from_env()
     for name in available_archives():
         info = get_archive(name, config).status()
-        where = config.archive_dirs.get(name) or f"unset (QUARRY_{name.upper()}_DIR)"
+        where = config.archive_dirs.get(name) or f"unset (ARGUS_QUARRY_{name.upper()}_DIR)"
         items = f"{info['items']:,} items" if info["items"] is not None else "not indexed"
         semantic = info.get("semantic")
         vectors = ""
@@ -484,7 +484,7 @@ def archives_index(
         False, "--embeddings-only", help="Build only the vector index, reusing the current metadata index"
     ),
 ) -> None:
-    """Build (or rebuild) the search index for each archive under $QUARRY_HOME/cache/archives/."""
+    """Build (or rebuild) the search index for each archive under $ARGUS_QUARRY_HOME/cache/archives/."""
     import time
 
     from argus_quarry.archives import get_archive
@@ -493,7 +493,7 @@ def archives_index(
     config = QuarryConfig.from_env()
     targets = names or sorted(config.archive_dirs)
     if not targets:
-        typer.echo("No archives configured: set QUARRY_PD12M_DIR and/or QUARRY_MEGALITH_DIR.", err=True)
+        typer.echo("No archives configured: set ARGUS_QUARRY_PD12M_DIR and/or ARGUS_QUARRY_MEGALITH_DIR.", err=True)
         raise typer.Exit(2)
     for name in targets:
         with _archive_errors():
@@ -588,7 +588,7 @@ def archives_museum(
     """Match PD12M items to the Met's catalogue and record each object's date (the Met first, #52).
 
     Harvests the Met's open API (no key) one object at a time into a resumable cache under
-    $QUARRY_HOME/cache/archives/, compiles the image -> object table, then reindexes. PD12M names
+    $ARGUS_QUARRY_HOME/cache/archives/, compiles the image -> object table, then reindexes. PD12M names
     each image uuid5(URL, the museum's image URL), so matches are exact and need no image download.
     The whole collection is ~500k objects, several days at the default 1 request/s; the Met's
     firewall also refuses an IP for a while after a few hundred quick requests, and the harvest
@@ -770,7 +770,7 @@ def _print_fetch_summary(summary) -> None:
     typer.echo(f"  duplicate:    {summary.duplicate}")
     typer.echo(f"  quarantined:  {summary.quarantined}")
     if summary.oversize:
-        typer.echo(f"  oversize:     {summary.oversize}  (over QUARRY_MAX_FILE_MB; raise it and rerun to retry)")
+        typer.echo(f"  oversize:     {summary.oversize}  (over ARGUS_QUARRY_MAX_FILE_MB; raise it and rerun to retry)")
     typer.echo(f"  failed:       {summary.failed}")
     if summary.budget_reached:
         typer.echo("  ** budget cap reached — run stopped cleanly (rerun to resume) **")
@@ -778,12 +778,11 @@ def _print_fetch_summary(summary) -> None:
 
 
 def _do_export(config, dest: Path | None, *, copy: bool, licences=None, subject=None, category=None) -> None:
-    import os
-
     from argus_quarry.export import export_tree
+    from argus_quarry.settings import DATASET_DIR
 
     if dest is None:
-        dest = Path(os.environ.get("DATASET_DIR", "./data"))
+        dest = Path(DATASET_DIR.get())
     mode = "copy" if copy else "symlink"
     with _open_reader(config) as store:
         try:

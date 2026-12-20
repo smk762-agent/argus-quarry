@@ -10,7 +10,7 @@ writer plus safe concurrent readers.
 Read paths must not mutate the pool (DESIGN.md section 9): ``list``/``stats``/
 ``export``/``verify`` (without ``--repair``) and the server open through
 :meth:`ProvenanceStore.open_readable` (the CLI's ``_open_reader``), which tolerates a
-``:ro``-mounted ``$QUARRY_HOME`` (issue #5) and refuses to read past an
+``:ro``-mounted ``$ARGUS_QUARRY_HOME`` (issue #5) and refuses to read past an
 un-checkpointed WAL rather than serve stale data. Don't loosen that, or fall back to a
 read-write open on a read path.
 

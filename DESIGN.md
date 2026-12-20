@@ -174,7 +174,7 @@ two interchangeable sources:
 - **Wikidata SPARQL harvester (optional, `--from-wikidata`, identity only):**
   query "humans with a Commons portrait" (+ filters like occupation / death-year
   for PD likelihood) to scale toward the 5–7k target. Cached under
-  `QUARRY_HOME/cache`.
+  `ARGUS_QUARRY_HOME/cache`.
 
 Both resolve to the same `Subject` shape, so downloaders never care which was
 used. Seeds ship in Phase 1; SPARQL harvester lands in Phase 2.
@@ -203,7 +203,7 @@ camera_make · camera_model (nullable, EXIF `Make` / `Model`) · capture_medium 
   on record, and it counts nothing against the budget (§7).
 - `status` tracks resumability: `pending | downloading | complete | failed`, plus
   the terminal `duplicate` (identical bytes already landed) and `quarantined`
-  (no accepted licence) states, and `oversize` (over `QUARRY_MAX_FILE_MB`, §7):
+  (no accepted licence) states, and `oversize` (over `ARGUS_QUARRY_MAX_FILE_MB`, §7):
   skipped on reruns until the cap is raised past the size it was cut at, then
   fetched again. Exports publish only `complete`.
 - `phash` recorded opportunistically (cheap with Pillow+ImageHash) but **never**
@@ -220,7 +220,7 @@ Two-stage layout: quarry fetches into a **raw pool** it fully owns, then
 `export` publishes a clean, curator-ready tree into `DATASET_DIR`.
 
 ```
-$QUARRY_HOME/                     # sibling ./quarry — side-car state, NEVER scanned
+$ARGUS_QUARRY_HOME/                     # sibling ./quarry — side-car state, NEVER scanned
 ├── images/                       # the RAW POOL — every byte quarry has landed
 │   ├── identity/
 │   │   └── Albert_Einstein/
@@ -236,14 +236,14 @@ $QUARRY_HOME/                     # sibling ./quarry — side-car state, NEVER s
 
 $DATASET_DIR/                     # == /data/images — PUBLISHED view (via `export`)
 ├── identity/Albert_Einstein/     # symlinks (default) or copies into the pool
-│   └── albert_einstein_1921_commons_<sha8>.jpg -> $QUARRY_HOME/images/...
+│   └── albert_einstein_1921_commons_<sha8>.jpg -> $ARGUS_QUARRY_HOME/images/...
 ├── wardrobe/Red_dress/...
 └── ...
 ```
 
 Key decisions (Q4 + Q5, resolved):
 
-- **`QUARRY_HOME` is a sibling `./quarry` dir**, fully outside the image tree, so
+- **`ARGUS_QUARRY_HOME` is a sibling `./quarry` dir**, fully outside the image tree, so
   the DB/cache/logs a curator scan would choke on are never in view.
 - **Images land in the raw pool first**, then `argus-quarry export` builds the
   `<category>/<subject>/` tree in `DATASET_DIR` — **symlink by default** (cheap, no
@@ -270,9 +270,9 @@ Each source module must:
   quarantined one the raw string it was refused for.
 - **Prefer high resolution within a configurable cap** (Q3): request the largest
   rendition the API offers, but downscale past a per-file ceiling
-  (`QuarryConfig.max_megapixels`, default 12 MP, env `QUARRY_MAX_MEGAPIXELS`).
+  (`QuarryConfig.max_megapixels`, default 12 MP, env `ARGUS_QUARRY_MAX_MEGAPIXELS`).
   A separate per-download ceiling (`QuarryConfig.max_file_bytes`, default 100 MiB,
-  env `QUARRY_MAX_FILE_MB`, `0` = unlimited) aborts a runaway stream. It sits well
+  env `ARGUS_QUARRY_MAX_FILE_MB`, `0` = unlimited) aborts a runaway stream. It sits well
   above ordinary originals, which the megapixel cap downscales instead; an
   over-cap row is recorded `oversize` (with the bytes seen) and skipped on reruns
   until the cap is raised past that size. The **full-resolution `remote_url` is always kept in
@@ -280,8 +280,8 @@ Each source module must:
   without losing provenance. Keeps the archive inside the 20–40 GB budget by
   default while never throwing away the ability to go bigger.
 - **Respect a total-archive budget** (`QuarryConfig.max_total_gb`, env
-  `QUARRY_MAX_GB`, default e.g. `40`; `0`/unset = unlimited): before each write,
-  check the current raw-pool size (`QUARRY_HOME/images`, tracked incrementally
+  `ARGUS_QUARRY_MAX_GB`, default e.g. `40`; `0`/unset = unlimited): before each write,
+  check the current raw-pool size (`ARGUS_QUARRY_HOME/images`, tracked incrementally
   from `photographs.file_size` so it's O(1), not a directory walk). Only rows with
   bytes on disk count: the sum is over `status = 'complete'`. A `duplicate` row has
   no `file_size`, and an `oversize` row's `file_size` is the bytes seen before the
@@ -300,7 +300,7 @@ Everything is **idempotent**: rerunning `fetch` resumes/repairs, never duplicate
 
 Add a `gallery` profile to the demo's `compose.yaml`. It's a run-to-completion
 job (not a long-lived server). Quarry fetches into its own pool
-(`$QUARRY_HOME/images`) and then publishes into `DATASET_DIR` — both mounts are
+(`$ARGUS_QUARRY_HOME/images`) and then publishes into `DATASET_DIR` — both mounts are
 present so a single `up` can fetch-then-export:
 
 ```yaml
@@ -310,11 +310,11 @@ present so a single `up` can fetch-then-export:
       context: ../argus-quarry
     image: argus-quarry:latest
     environment:
-      - QUARRY_HOME=/data/quarry
-      - QUARRY_MAX_GB=${QUARRY_MAX_GB:-40}       # total raw-pool ceiling; 0 = unlimited
+      - ARGUS_QUARRY_HOME=/data/quarry
+      - ARGUS_QUARRY_MAX_GB=${ARGUS_QUARRY_MAX_GB:-${QUARRY_MAX_GB:-40}}       # total raw-pool ceiling; 0 = unlimited
       - COMMONS_USER_AGENT=${COMMONS_USER_AGENT:-argus-quarry/0.1 (contact@example.com)}
     volumes:
-      - ${QUARRY_HOME:-./quarry}:/data/quarry    # raw pool + db/cache/logs
+      - ${ARGUS_QUARRY_HOME:-${QUARRY_HOME:-./quarry}}:/data/quarry    # raw pool + db/cache/logs
       - ${DATASET_DIR:-./data}:/data/images      # published (curator-ready) view
     # fetch into the pool, then publish a symlinked tree into DATASET_DIR
     command: ["run", "--source", "commons", "--limit", "500", "--export", "--licence", "CC0,PD"]
@@ -323,14 +323,14 @@ present so a single `up` can fetch-then-export:
 
 > Symlinks only resolve inside the container if both targets are mounted; since
 > the published tree points back into `/data/quarry/images`, every container that
-> reads `DATASET_DIR` (curator, lens) also mounts `QUARRY_HOME` read-only, as the
+> reads `DATASET_DIR` (curator, lens) also mounts `ARGUS_QUARRY_HOME` read-only, as the
 > demo's `compose.yaml` does:
 >
 > ```yaml
 >   argus-curator:            # and argus-lens, likewise
 >     volumes:
 >       - ${DATASET_DIR:-./data}:/data/images
->       - ${QUARRY_HOME:-./quarry}:/data/quarry:ro   # so the published symlinks resolve
+>       - ${ARGUS_QUARRY_HOME:-${QUARRY_HOME:-./quarry}}:/data/quarry:ro   # so the published symlinks resolve
 > ```
 >
 > A consumer that can't mount it gets a tree published with `--copy` instead.
@@ -342,9 +342,9 @@ docker compose --profile gallery up --build      # fetch -> pool -> publish DATA
 docker compose --profile curator up --build       # then curate the published view
 ```
 
-New `.env` knobs (documented in `.env.example`): `QUARRY_HOME` (default
-`./quarry`), `QUARRY_MAX_GB` (total raw-pool ceiling, default `40`, `0` =
-unlimited), `QUARRY_MAX_FILE_MB` (per-download ceiling, default `100`, `0` =
+New `.env` knobs (documented in `.env.example`): `ARGUS_QUARRY_HOME` (default
+`./quarry`), `ARGUS_QUARRY_MAX_GB` (total raw-pool ceiling, default `40`, `0` =
+unlimited), `ARGUS_QUARRY_MAX_FILE_MB` (per-download ceiling, default `100`, `0` =
 unlimited), per-source API keys / contact `User-Agent` strings (Commons and LoC
 want a real UA; Rijksmuseum and Europeana need API keys).
 
@@ -369,7 +369,7 @@ Next.js frontend, so:
   *slices*. This adds the server's **one** write route, deliberately:
   `POST /archives/{name}/fetch` lands a slice through `IngestEngine` (the same
   licence-gate → dedup → land path as `fetch`). It is off unless
-  `QUARRY_ALLOW_FETCH=1`; when off, the UI downloads the slice JSON and the
+  `ARGUS_QUARRY_ALLOW_FETCH=1`; when off, the UI downloads the slice JSON and the
   operator runs `argus-quarry archives fetch slice.json`. The provenance routes
   below remain strictly read-only.
   *What a client can send:* the body is a `SliceSpec` (`extra="forbid"`): the
@@ -443,11 +443,11 @@ writable mount included): give the server a writable directory, so `mode=ro`
 tracks the writer through the WAL, or stop the server for the run. The server
 logs which mode it opened. The same
 entry point backs the read-only CLI commands, so `stats` / `list` / `export` /
-`verify` work against a `:ro` `$QUARRY_HOME` too (issue #5).
+`verify` work against a `:ro` `$ARGUS_QUARRY_HOME` too (issue #5).
 
 Liveness (`/health`) and readiness (`/ready`) are split. `/health` is pure
 liveness — `200` while the process answers, no DB dependency — so a container
-mounted at an empty `QUARRY_HOME` that is seeded later (argus-halo restores the
+mounted at an empty `ARGUS_QUARRY_HOME` that is seeded later (argus-halo restores the
 pool from tape after boot) is live from first request. `/ready` opens the pool
 and `503`s until it is serveable, which is the signal an orchestrator routes on.
 Folding readiness into `/health` made a data-less image permanently unhealthy
@@ -526,9 +526,9 @@ CV/search/curation stages rather than duplicating them.
 3. **Resolution** — **configurable per-file cap** (12 MP default; megapixels only, see §7),
    full-res `remote_url` retained for on-demand re-fetch; overridable per run.
    Keeps the 20–40 GB budget without discarding fidelity. See §7. ✅
-4. **`QUARRY_HOME`** — sibling **`./quarry`** dir, fully outside the image tree.
+4. **`ARGUS_QUARRY_HOME`** — sibling **`./quarry`** dir, fully outside the image tree.
    See §6. ✅
-5. **Landing** — **raw pool + export**: fetch into `QUARRY_HOME/images`, then
+5. **Landing** — **raw pool + export**: fetch into `ARGUS_QUARRY_HOME/images`, then
    `export` publishes a `<category>/<subject>/` tree into `DATASET_DIR` (symlink
    default, `--copy` fallback), with optional `--licence` / `--category` filters.
    See §6/§8. ✅
@@ -539,7 +539,7 @@ CV/search/curation stages rather than duplicating them.
 ### Follow-ups that surfaced while resolving
 
 - **Symlink cross-mount:** for the published symlink tree to resolve inside
-  curator/lens containers, they must also mount `QUARRY_HOME` read-only, else
+  curator/lens containers, they must also mount `ARGUS_QUARRY_HOME` read-only, else
   quarry publishes with `--copy`. Needs a one-line `.env.example` + compose note
   when wiring the `gallery` profile (already flagged in §8).
 - **Wikidata → PD likelihood:** SPARQL harvester should pre-filter on death-year

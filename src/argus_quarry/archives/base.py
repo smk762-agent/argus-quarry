@@ -1,8 +1,8 @@
 """Search + slice over a local metadata archive (links/captions/sizes, no photos).
 
 An :class:`Archive` reads a dataset's metadata where the operator archived it
-(``QUARRY_<NAME>_DIR``, laid out by ``scripts/fetch_public_domain_metadata.py``)
-and builds one DuckDB index under ``$QUARRY_HOME/cache/archives/`` with a common
+(``ARGUS_QUARRY_<NAME>_DIR``, laid out by ``scripts/fetch_public_domain_metadata.py``)
+and builds one DuckDB index under ``$ARGUS_QUARRY_HOME/cache/archives/`` with a common
 ``items`` table, so search never rescans multi-GB parquet/CSV over a NAS share:
 
     id          stable per-item id (PD12M uuid, Flickr photo id)

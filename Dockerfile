@@ -39,7 +39,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 # -wal/-shm sidecars into a host bind mount (issue #9), which then breaks a
 # later host-side `fetch` run as a normal user, and an internet-facing service
 # has no business defaulting to uid 0. `chown` only the WORKDIR so the default
-# ./quarry pool can be created there; a bind-mounted $QUARRY_HOME must itself be
+# ./quarry pool can be created there; a bind-mounted $ARGUS_QUARRY_HOME must itself be
 # readable by uid 10001 to serve, and writable by it for the acquisition
 # subcommands (see the README).
 RUN useradd --uid 10001 --user-group --create-home --shell /usr/sbin/nologin quarry \

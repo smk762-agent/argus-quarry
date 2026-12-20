@@ -6,7 +6,7 @@ so ingest never lands it from here. ``drawthingsai/megalith-10m`` holds ~9.4M of
 JPEGs in 959 tar shards (~1.9 GB each). Hugging Face serves byte ranges, so one
 image costs one ranged GET once its member's offset in the shard is known.
 
-The offset index is built here, under ``$QUARRY_HOME/cache/archives/``:
+The offset index is built here, under ``$ARGUS_QUARRY_HOME/cache/archives/``:
 
     megalith-mirror/REVISION       the dataset revision the offsets belong to
     megalith-mirror/shards/N.tsv   key, offset, size of every image member of shard N
@@ -221,7 +221,7 @@ class MegalithMirror:
         root = self.root
         if root is None or not (root / "drawthings").is_dir():
             raise ArchiveUnavailable(
-                "megalith mirror: set QUARRY_MEGALITH_DIR to archived metadata that includes drawthings/"
+                "megalith mirror: set ARGUS_QUARRY_MEGALITH_DIR to archived metadata that includes drawthings/"
             )
         return root / "drawthings"
 
@@ -249,7 +249,7 @@ class MegalithMirror:
     def scanned(self) -> set[str]:
         return {p.stem for p in self.shards_dir.glob("*.tsv")}
 
-    # ── build (CLI-driven; writes only under $QUARRY_HOME) ────────────
+    # ── build (CLI-driven; writes only under $ARGUS_QUARRY_HOME) ────────────
     def scan_shard(self, net: NetClient, shard: str, revision: str) -> int:
         """Walk one shard's tar headers and write its offsets; returns the image-member count."""
         url = shard_url(revision, shard)

@@ -15,6 +15,7 @@ from PIL import Image
 
 from argus_quarry.config import QuarryConfig
 from argus_quarry.models import SourceRecord
+from argus_quarry.settings import SETTINGS
 
 # Property tests (hypothesis): CI runs a fixed set of examples, so a red run is the same run on a re-try and a
 # green one doesn't hide a flake behind luck; a local run explores new ones. HYPOTHESIS_PROFILE=deep hunts
@@ -103,16 +104,8 @@ class FakeNet:
 @pytest.fixture(autouse=True)
 def _isolated_env(monkeypatch):
     """Ambient settings from a developer shell or .env must not leak into tests."""
-    for var in (
-        "QUARRY_ALLOW_FETCH",
-        "QUARRY_PD12M_DIR",
-        "QUARRY_MEGALITH_DIR",
-        "QUARRY_MAX_FILE_MB",
-        "QUARRY_MAX_GB",
-        "QUARRY_MAX_MEGAPIXELS",
-        "ARGUS_BUILD",
-        "ARGUS_PEER",
-    ):
+    declared = [name for setting in SETTINGS for name in (setting.name, *setting.aliases)]
+    for var in (*declared, "ARGUS_BUILD", "ARGUS_PEER"):
         monkeypatch.delenv(var, raising=False)
     # A developer's suite file (~/.config/argus/suite.env) is never read by a test.
     monkeypatch.setenv("ARGUS_ENV_FILE", "off")

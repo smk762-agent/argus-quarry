@@ -21,7 +21,7 @@ primary first (one ``HEAD``) so a mirror can't skip that signal, and lands nothi
 when the primary can't answer. ``remote_url`` is never rewritten: it stays the full-res
 primary and the resume key, even when the megapixel cap downscales the landed file,
 and a mirror that served the bytes is recorded in ``fetched_from``. The pool budget
-(``$QUARRY_MAX_GB``) stops a run cleanly and resumably (:class:`BudgetReached`).
+(``$ARGUS_QUARRY_MAX_GB``) stops a run cleanly and resumably (:class:`BudgetReached`).
 """
 
 from __future__ import annotations

@@ -14,7 +14,7 @@ computed once offline (``argus-quarry archives era-prompts``) and committed as
 ``data/era_prompts.json``, pinned by :data:`PROMPTS_SHA256`. Scoring is a matrix
 product with that file: no text model, no torch, at index or query time.
 
-The scores land in ``$QUARRY_HOME/cache/archives/<name>.era.parquet`` (row ``pos``
+The scores land in ``$ARGUS_QUARRY_HOME/cache/archives/<name>.era.parquet`` (row ``pos``
 of the embeddings), written by a resumable chunked pass (``archives era``); the
 metadata index joins it on ``pos`` at build time, so filtering is plain SQL. The
 names say where the value came from: ``year`` is caption-mentioned, ``clip_*`` is
