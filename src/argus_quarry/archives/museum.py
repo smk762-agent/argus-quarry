@@ -12,7 +12,7 @@ painting when it was painted. Every column says ``museum``, and the matched obje
 page are kept for provenance.
 
 The harvest is the only write: a resumable JSONL cache and the compiled
-``<archive>.museum.parquet`` under ``$QUARRY_HOME/cache/archives/``, both written by
+``<archive>.museum.parquet`` under ``$ARGUS_QUARRY_HOME/cache/archives/``, both written by
 ``archives museum``. Every request goes through :class:`~argus_quarry.net.NetClient`
 (paced, polite User-Agent).
 """
@@ -153,7 +153,7 @@ class MetClient:
         return parse_met_object(data)
 
 
-# ── files (all under $QUARRY_HOME/cache/archives/) ──────────────────────
+# ── files (all under $ARGUS_QUARRY_HOME/cache/archives/) ──────────────────────
 def museum_path(index_dir: Path, archive: str) -> Path:
     """The compiled image -> object table the index joins."""
     return index_dir / f"{archive}.museum.parquet"

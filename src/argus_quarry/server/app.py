@@ -4,7 +4,7 @@ The tiny FastAPI server DESIGN.md section 9 deferred — provenance queries, plu
 search over the local public-domain metadata archives. It powers the
 argus-studio ``/gallery`` view. Everything is read-only except one opt-in route,
 ``POST /archives/{name}/fetch``, which lands a slice through the normal ingest
-pipeline and is refused (403) unless ``QUARRY_ALLOW_FETCH=1`` — the demo-safe posture forge, proof and atlas share.
+pipeline and is refused (403) unless ``ARGUS_QUARRY_ALLOW_FETCH=1`` — the demo-safe posture forge, proof and atlas share.
 
 Every route that is not a read (that route, and any added later) needs ``Authorization: Bearer
 $ARGUS_QUARRY_API_TOKEN``, checked app-wide by cortex's ``server.api_token`` (cortex ADR-0012) before the route
@@ -39,9 +39,9 @@ Routes:
     GET  /archives/{name}/slice?<search filters>&category=&subject=&limit=
                                           -> {slice, matches, command, fetch_allowed}
     POST /archives/{name}/fetch  (SliceSpec body, Authorization: Bearer $ARGUS_QUARRY_API_TOKEN) -> NDJSON progress;
-                                          401 without the token, 403 unless QUARRY_ALLOW_FETCH=1
+                                          401 without the token, 403 unless ARGUS_QUARRY_ALLOW_FETCH=1
 
-The store lives under ``QUARRY_HOME`` (env var, or ``create_app(home=...)``).
+The store lives under ``ARGUS_QUARRY_HOME`` (env var, or ``create_app(home=...)``).
 A short-lived connection is opened per request, so a concurrently running
 ``argus-quarry fetch`` is always visible (SQLite WAL readers).
 """
@@ -52,7 +52,6 @@ import asyncio
 import io
 import ipaddress
 import json
-import os
 import socket
 import sqlite3
 import threading
@@ -68,10 +67,8 @@ except ImportError as exc:  # pragma: no cover
     raise ImportError("Server requires: pip install argus-quarry[server]") from exc
 
 import structlog
-from argus_cortex.peers import peer_token_env
 from argus_cortex.server import api_token, api_token_required
 from argus_cortex.service import install_health
-from argus_cortex.settings import Setting
 from PIL import Image, UnidentifiedImageError
 from pydantic import ValidationError
 
@@ -91,6 +88,7 @@ from argus_quarry.archives import (
 from argus_quarry.config import QuarryConfig
 from argus_quarry.export import _safe_part, likeness_mark
 from argus_quarry.models import DEFAULT_CATEGORY, Photograph
+from argus_quarry.settings import API_TOKEN, CORS_ORIGINS
 from argus_quarry.store import ProvenanceStore, ProvenanceUnavailable, has_wal_content
 
 logger = structlog.get_logger()
@@ -148,14 +146,8 @@ def _split_csv(value: str | None) -> list[str] | None:
 
 _UNAVAILABLE = "provenance database unavailable"
 _SERVICE = "argus-quarry"
-CORS_ORIGINS_ENV = "QUARRY_CORS_ORIGINS"  # comma-separated; what compose sets
 # Every route that is not a read takes Authorization: Bearer $ARGUS_QUARRY_API_TOKEN, cortex's server.api_token
 # (cortex ADR-0012). Read through cortex's settings, so one suite-file line configures quarry and its callers.
-API_TOKEN = Setting(
-    peer_token_env("quarry"),  # ARGUS_QUARRY_API_TOKEN
-    "Bearer token every route that is not a read needs (POST /archives/{name}/fetch).",
-    secret=True,
-)
 
 
 def _make_opener(db_path: Path):
@@ -218,7 +210,7 @@ def create_app(
     """Create the quarry FastAPI application: read-only, except the opt-in archive fetch.
 
     ``home`` overrides the pool root; by default it is resolved from the
-    ``QUARRY_HOME`` env var (falling back to ``./quarry``), exactly like the CLI.
+    ``ARGUS_QUARRY_HOME`` env var (falling back to ``./quarry``), exactly like the CLI.
 
     Every route that is not a read needs ``Authorization: Bearer $ARGUS_QUARRY_API_TOKEN`` (:data:`API_TOKEN`).
     With it unset such a route answers 503, on loopback too. *open_without_token* is an explicit opt-in
@@ -229,7 +221,7 @@ def create_app(
     if allow_fetch is not None:
         config.allow_fetch = allow_fetch
     if cors_origins is None:
-        cors_origins = (os.environ.get(CORS_ORIGINS_ENV) or "").split(",")
+        cors_origins = (CORS_ORIGINS.get() or "").split(",")
     cors_origins = [o.strip().rstrip("/") for o in cors_origins if o.strip().rstrip("/")]
     # A listed "*" means the same as plain --cors: any origin, read-only, no
     # credentials. It must not become an allow-list that also grants POST.
@@ -270,7 +262,7 @@ def create_app(
     # Resolve the pool path once, at startup. The mount cannot change while the
     # process lives (the same invariant ``_make_opener`` relies on), so liveness
     # never repeats a blocking ``resolve()`` on the event loop — a slow or hung
-    # ``QUARRY_HOME`` mount must not be able to stall the liveness probe.
+    # ``ARGUS_QUARRY_HOME`` mount must not be able to stall the liveness probe.
     quarry_home = str(config.home.resolve())
 
     def _health_fields() -> dict[str, Any]:
@@ -286,7 +278,7 @@ def create_app(
     #
     # Deliberately no dependency checks and no readiness callback, so the route never
     # opens the DB (nor touches the pool at request time) and always answers
-    # ``200 {"status": "ok", ...}``. A container mounted at an empty ``QUARRY_HOME``
+    # ``200 {"status": "ok", ...}``. A container mounted at an empty ``ARGUS_QUARRY_HOME``
     # that is seeded later (argus-halo restores the pool from tape after boot) is
     # *live* from the first request; whether it has data to serve yet is ``/ready``'s
     # job. Conflating the two here is what made an empty pool report unhealthy
@@ -413,7 +405,7 @@ def create_app(
         target = config.images_dir.joinpath(*parts)
 
         def _render() -> bytes:
-            # Opened in the worker thread: a hung $QUARRY_HOME mount must not stall the event loop.
+            # Opened in the worker thread: a hung $ARGUS_QUARRY_HOME mount must not stall the event loop.
             with Image.open(target) as img:
                 img = img.convert("RGB")
                 img.thumbnail((size, size))
@@ -440,7 +432,7 @@ def create_app(
 
 # ── archives ────────────────────────────────────────────────────────────
 _FETCH_REFUSAL = (
-    "fetching archive slices is disabled on this host (set QUARRY_ALLOW_FETCH=1); "
+    "fetching archive slices is disabled on this host (set ARGUS_QUARRY_ALLOW_FETCH=1); "
     "save the slice from GET /archives/{name}/slice and run the CLI command instead"
 )
 

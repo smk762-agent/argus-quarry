@@ -67,6 +67,8 @@ jobs:
       - run: uv venv --python ${{ matrix.python-version }}
       - run: uv pip install -e ".[dev,cli]"
       - run: uv run --no-sync pytest --tb=short -q
+      # .env.example is generated from the declared settings (cortex ADR-0010).
+      - run: uv run --no-sync python -m argus_cortex.settings --env-example argus_quarry.settings:SETTINGS --check
 
   # The hosted demo (quarry.dragonhound.dev): lint, typecheck and tests for web/, then the static export of the
   # committed tape with a hash CSP on every page and check-static.mjs (images for landed PD/CC0 records only, no

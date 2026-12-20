@@ -1,7 +1,7 @@
 """Runtime configuration — caps, paths, and per-source politeness.
 
 ``QuarryConfig`` centralises everything a run needs: where the raw pool lives
-(``QUARRY_HOME``), the per-file resolution/size ceilings, the total-archive
+(``ARGUS_QUARRY_HOME``), the per-file resolution/size ceilings, the total-archive
 budget, and the polite ``User-Agent`` sources ask for. Construct it from the
 environment with :meth:`QuarryConfig.from_env` (what the CLI/compose use) or
 directly for tests.
@@ -9,10 +9,11 @@ directly for tests.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 from pydantic import BaseModel, Field, SecretStr
+
+from argus_quarry import settings
 
 DEFAULT_USER_AGENT = "argus-quarry/0.1 (https://github.com/smk762/argus-quarry)"
 
@@ -27,7 +28,7 @@ class SourceRate(BaseModel):
 class QuarryConfig(BaseModel):
     """All knobs for an acquisition run.
 
-    Paths are derived from :attr:`home` (``QUARRY_HOME``) so the DB, cache and
+    Paths are derived from :attr:`home` (``ARGUS_QUARRY_HOME``) so the DB, cache and
     logs stay in a side-car dir the curator never scans.
     """
 
@@ -40,7 +41,7 @@ class QuarryConfig(BaseModel):
     # Per-download ceiling in bytes (0 = unlimited): a stream past it is aborted and the row
     # marked ``oversize``. A guard against runaway downloads, not a landing size: it is set
     # well above ordinary originals, which the megapixel cap downscales instead. An oversize
-    # row is skipped until the cap is raised past the bytes it saw (``$QUARRY_MAX_FILE_MB``).
+    # row is skipped until the cap is raised past the bytes it saw (``$ARGUS_QUARRY_MAX_FILE_MB``).
     max_file_bytes: int = Field(default=100 * 1024 * 1024, ge=0)
 
     # Total raw-pool ceiling in bytes. 0 = unlimited; a negative ceiling is refused, as for max_file_bytes.
@@ -64,7 +65,7 @@ class QuarryConfig(BaseModel):
     # off the server only hands back the slice JSON + CLI command.
     allow_fetch: bool = False
 
-    # Optional Flickr API key (``QUARRY_FLICKR_API_KEY``). With it, Flickr upload dates come from
+    # Optional Flickr API key (``ARGUS_QUARRY_FLICKR_API_KEY``). With it, Flickr upload dates come from
     # ``flickr.photos.getInfo``; without it, from the public photo pages. A SecretStr, so it never
     # shows in a repr, a log line or an error.
     flickr_api_key: SecretStr | None = None
@@ -107,42 +108,31 @@ class QuarryConfig(BaseModel):
         """Build config from environment, with explicit ``overrides`` winning."""
         data: dict[str, object] = {}
 
-        home = os.environ.get("QUARRY_HOME")
-        if home:
+        if home := settings.HOME.get():
             data["home"] = Path(home)
 
-        max_gb = os.environ.get("QUARRY_MAX_GB")
-        if max_gb is not None and max_gb.strip() != "":
-            gb = float(max_gb)
-            # 0 means unlimited; unset keeps the 40 GiB default.
-            data["max_total_bytes"] = int(gb * 1024 * 1024 * 1024)
+        if max_gb := settings.MAX_GB.get():
+            # 0 means unlimited.
+            data["max_total_bytes"] = int(float(max_gb) * 1024 * 1024 * 1024)
 
-        ua = os.environ.get("COMMONS_USER_AGENT") or os.environ.get("QUARRY_USER_AGENT")
-        if ua:
+        if ua := settings.USER_AGENT.get():
             data["user_agent"] = ua
 
-        max_mb = os.environ.get("QUARRY_MAX_FILE_MB")
-        if max_mb is not None and max_mb.strip() != "":
+        if max_mb := settings.MAX_FILE_MB.get():
             # 0 means unlimited.
             data["max_file_bytes"] = int(float(max_mb) * 1024 * 1024)
 
-        mp = os.environ.get("QUARRY_MAX_MEGAPIXELS")
-        if mp:
+        if mp := settings.MAX_MEGAPIXELS.get():
             data["max_megapixels"] = float(mp)
 
-        archives = {}
-        for name in ("pd12m", "megalith"):
-            path = os.environ.get(f"QUARRY_{name.upper()}_DIR")
-            if path and path.strip():
-                archives[name] = Path(path.strip())
+        archives = {name: Path(path) for name, setting in settings.ARCHIVE_DIRS.items() if (path := setting.get())}
         if archives:
             data["archive_dirs"] = archives
 
-        if os.environ.get("QUARRY_ALLOW_FETCH", "").strip().lower() in {"1", "true", "yes", "on"}:
+        if (settings.ALLOW_FETCH.get() or "").lower() in {"1", "true", "yes", "on"}:
             data["allow_fetch"] = True
 
-        key = os.environ.get("QUARRY_FLICKR_API_KEY", "").strip()
-        if key:
+        if key := settings.FLICKR_API_KEY.get():
             data["flickr_api_key"] = SecretStr(key)
 
         data.update(overrides)

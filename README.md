@@ -130,7 +130,7 @@ argus-quarry verify              # re-check files decode + match recorded SHA256
 | `subjects` | Show the subject seed(s) downloaders harvest around (filter by `--category`) |
 | `serve`  | Start the read-only provenance HTTP API on `:8102` (needs the `server` extra) |
 | `archives status` | Show each [archive](#public-domain-archives)'s configured dir, presence, index state and item count |
-| `archives index [NAMES…]` | Build (or rebuild) the DuckDB search index under `$QUARRY_HOME/cache/archives/`; `--threads` (default: all cores), `--memory-limit` (DuckDB ceiling; past it, joins spill to disk); `--embeddings` also builds PD12M's [vector index](#semantic-search-pd12m), `--embeddings-only` builds just that |
+| `archives index [NAMES…]` | Build (or rebuild) the DuckDB search index under `$ARGUS_QUARRY_HOME/cache/archives/`; `--threads` (default: all cores), `--memory-limit` (DuckDB ceiling; past it, joins spill to disk); `--embeddings` also builds PD12M's [vector index](#semantic-search-pd12m), `--embeddings-only` builds just that |
 | `archives search NAME` | Search an indexed archive: `--q`, `--exclude`, `--collection` (repeatable), `--min-short-side`, `--semantic TEXT` or `--similar-to ID` (rank by meaning / likeness), `--limit` |
 | `archives fetch SPEC` | Land a slice JSON through normal ingest; `--dry-run` lists what would be fetched |
 | `archives mirror-index` | Index tar-member offsets in Megalith's [Drawthings mirror](#megalith-mirror) so slices can fall back to it (resumable); `--shards 0-99`, `--workers`, `--rps` |
@@ -142,11 +142,11 @@ identity-only releases (use `subjects --category identity`).
 
 ## Layout produced
 
-Quarry fetches into a **raw pool** it fully owns (`$QUARRY_HOME`, a sibling
+Quarry fetches into a **raw pool** it fully owns (`$ARGUS_QUARRY_HOME`, a sibling
 side-car dir), then `export` publishes a clean tree into `DATASET_DIR`:
 
 ```
-$QUARRY_HOME/                          # side-car state — NEVER scanned by curator
+$ARGUS_QUARRY_HOME/                          # side-car state — NEVER scanned by curator
 ├── images/
 │   ├── identity/Albert_Einstein/…      # the raw pool, sorted by <category>/<subject>/
 │   ├── wardrobe/Red_dress/…
@@ -162,7 +162,7 @@ $DATASET_DIR/                          # published, curator-ready view (via expo
 └── wardrobe/Red_dress/…
 ```
 
-`DATASET_DIR` must not overlap `$QUARRY_HOME`; `export` refuses a destination inside the pool or around it.
+`DATASET_DIR` must not overlap `$ARGUS_QUARRY_HOME`; `export` refuses a destination inside the pool or around it.
 
 Each published file gets a `<stem>.json` sidecar, the name argus-curator's `--carry-sidecars` carries on
 to its own export. It holds `"producer": "argus-quarry"` and a `schema` id (darkroom writes `<stem>.json`
@@ -216,27 +216,27 @@ only* — it never drives dedup here (that's [argus-curator](https://github.com/
 
 ## Configuration
 
-Copy `.env.example` to `.env`. Key knobs:
+`.env.example` lists every variable, generated from `argus_quarry.settings`. Each is read from the environment, else the Argus suite file. The old `QUARRY_*` names and `COMMONS_USER_AGENT` are still read, with a deprecation warning. Key knobs:
 
 | Env | Default | Meaning |
 |---|---|---|
-| `QUARRY_HOME` | `./quarry` | Raw pool + DB + cache + logs (side-car dir) |
-| `QUARRY_MAX_GB` | `40` | Total raw-pool ceiling; `0` = unlimited |
-| `QUARRY_MAX_FILE_MB` | `100` | Per-download ceiling; a larger file is aborted and recorded `oversize` (skipped on reruns until raised); `0` = unlimited |
-| `QUARRY_MAX_MEGAPIXELS` | `12` | Per-file resolution cap; larger images are downscaled on landing; `0` = no cap |
+| `ARGUS_QUARRY_HOME` | `./quarry` | Raw pool + DB + cache + logs (side-car dir) |
+| `ARGUS_QUARRY_MAX_GB` | `40` | Total raw-pool ceiling; `0` = unlimited |
+| `ARGUS_QUARRY_MAX_FILE_MB` | `100` | Per-download ceiling; a larger file is aborted and recorded `oversize` (skipped on reruns until raised); `0` = unlimited |
+| `ARGUS_QUARRY_MAX_MEGAPIXELS` | `12` | Per-file resolution cap; larger images are downscaled on landing; `0` = no cap |
 | `COMMONS_USER_AGENT` | descriptive default | Polite UA (Commons/LoC expect one) |
 | `QUARRY_USER_AGENT` | _(unset)_ | Fallback UA, used when `COMMONS_USER_AGENT` is unset |
 | `DATASET_DIR` | `./data` | Published view `export` writes into |
-| `QUARRY_PD12M_DIR` / `QUARRY_MEGALITH_DIR` | _(unset)_ | Archived metadata for the [archives](#public-domain-archives) (`<root>/pd12m`, `<root>/megalith`) |
-| `QUARRY_ALLOW_FETCH` | _(unset = off)_ | Let `POST /archives/{name}/fetch` land a slice from the server |
+| `ARGUS_QUARRY_PD12M_DIR` / `ARGUS_QUARRY_MEGALITH_DIR` | _(unset)_ | Archived metadata for the [archives](#public-domain-archives) (`<root>/pd12m`, `<root>/megalith`) |
+| `ARGUS_QUARRY_ALLOW_FETCH` | _(unset = off)_ | Let `POST /archives/{name}/fetch` land a slice from the server |
 | `ARGUS_QUARRY_API_TOKEN` | _(unset)_ | The bearer token every write route requires (cortex ADR-0012), e.g. `openssl rand -hex 32`. Read through argus-cortex's settings, so it can live in the suite file, where quarry's callers read it too. Unset, writes answer `503` on every host, including loopback |
-| `QUARRY_CORS_ORIGINS` | _(unset)_ | Comma-separated browser origins for `serve` (same as `--cors-origin`). Required for a studio to POST slice fetches; replaces `--cors`'s read-only `*` |
+| `ARGUS_QUARRY_CORS_ORIGINS` | _(unset)_ | Comma-separated browser origins for `serve` (same as `--cors-origin`). Required for a studio to POST slice fetches; replaces `--cors`'s read-only `*` |
 
 ## HTTP server
 
 A tiny provenance API (FastAPI) over the raw pool. It is read-only apart from
 one opt-in route, the archive slice fetch, which is refused unless
-`QUARRY_ALLOW_FETCH=1` is set (see [Public-domain archives](#public-domain-archives)).
+`ARGUS_QUARRY_ALLOW_FETCH=1` is set (see [Public-domain archives](#public-domain-archives)).
 
 > **Writes take the suite's service token** (argus-cortex's `server.api_token`, cortex ADR-0012). Every route that
 > is not a read, the fetch route and any added later, answers `401` without `Authorization: Bearer
@@ -246,7 +246,7 @@ one opt-in route, the archive slice fetch, which is refused unless
 > closes. `/health` reports which holds as `api_token_required`. The token is a shared secret, not per-user auth and
 > not encryption: over plain HTTP anyone who can watch the traffic can read and replay it, so keep a server that
 > writes on a trusted private network (or behind TLS). It is read on every request, so rotating it needs no restart.
-> `QUARRY_CORS_ORIGINS` still limits which *browser* pages may call the route. A client can't choose what lands: it
+> `ARGUS_QUARRY_CORS_ORIGINS` still limits which *browser* pages may call the route. A client can't choose what lands: it
 > sends a query, and the server builds every record (URL, licence) from its own index, through the licence gate.
 It powers the
 [argus-studio](https://github.com/smk762/argus-studio) `/gallery` view, the same
@@ -260,21 +260,21 @@ argus-quarry serve --host 0.0.0.0 --port 8102 --cors    # the network can reach 
 
 `--cors` allows any origin, read-only. The fetch route needs an explicit list,
 because `POST` is never granted to `*`: pass `--cors-origin http://localhost:3000`
-(repeatable) or set `QUARRY_CORS_ORIGINS`. A list replaces the wildcard, so name
+(repeatable) or set `ARGUS_QUARRY_CORS_ORIGINS`. A list replaces the wildcard, so name
 every origin the studio is opened from.
 
 The published image ships the `server` extra and serves by default on `:8102`:
 
 ```bash
 docker run --rm -p 8102:8102 -v "$PWD/quarry:/data/quarry" \
-  -e QUARRY_HOME=/data/quarry ghcr.io/smk762/argus-quarry:latest
+  -e ARGUS_QUARRY_HOME=/data/quarry ghcr.io/smk762/argus-quarry:latest
 ```
 
 The entrypoint is still `argus-quarry`, so any acquisition subcommand works by
 overriding the command (`docker run ... ghcr.io/smk762/argus-quarry fetch …`).
 
-The pool root comes from `$QUARRY_HOME` (default `./quarry`), exactly like every
-other command — the compose service just sets `QUARRY_HOME=/data/quarry`.
+The pool root comes from `$ARGUS_QUARRY_HOME` (default `./quarry`), exactly like every
+other command — the compose service just sets `ARGUS_QUARRY_HOME=/data/quarry`.
 
 Serving never mutates the provenance data — on any mount. The DB is opened
 through a `mode=ro` SQLite URI, which still tracks a concurrently running `fetch`
@@ -290,7 +290,7 @@ unbounded growth; issue #9). Mounting the pool `:ro` avoids them entirely:
 
 ```bash
 docker run --rm -p 8102:8102 -v "$PWD/quarry:/data/quarry:ro" \
-  -e QUARRY_HOME=/data/quarry ghcr.io/smk762/argus-quarry:latest
+  -e ARGUS_QUARRY_HOME=/data/quarry ghcr.io/smk762/argus-quarry:latest
 ```
 
 A read-only *directory* also stops SQLite creating the `-shm` sidecar `mode=ro`
@@ -301,7 +301,7 @@ none: a pool snapshotted mid-write, or left behind by a killed `fetch`, answers
 (`sqlite3 portraits.sqlite 'PRAGMA wal_checkpoint(TRUNCATE)'`), or mount the pool
 writable, and it serves normally.
 
-The image runs as a non-root user (uid `10001`), so a bind-mounted `$QUARRY_HOME`
+The image runs as a non-root user (uid `10001`), so a bind-mounted `$ARGUS_QUARRY_HOME`
 must be readable by that uid to serve, and writable by it for the acquisition
 subcommands (`fetch`, `run`) — e.g. `chown -R 10001:10001 quarry/` on the host.
 This keeps the read-only sidecars above, and anything the acquisition commands
@@ -312,7 +312,7 @@ The read-only CLI commands (`stats`, `list`, `export`, `verify` without
 
 Liveness and readiness are separate. `GET /health` answers `200` whenever the
 process is up — it never touches the DB — so a container mounted at an empty
-`QUARRY_HOME` that is seeded later still comes up live. `GET /ready` opens the
+`ARGUS_QUARRY_HOME` that is seeded later still comes up live. `GET /ready` opens the
 pool and answers `503` with `{"status": "unavailable", "service": "argus-quarry",
 "database": "..."}` when it cannot be served (missing, unmigrated, or an
 unreadable WAL); the `database` value is a single generic reason
@@ -326,7 +326,7 @@ suite's `ServiceHealth` with quarry's own `quarry_home`, `fetch_allowed` and
 `api_token_required` beside it. `status` is always `ok`: quarry gives it no dependency checks, which
 is what keeps it independent of the pool (`GET /health?checks=0` answers the
 same). `read_only` is `true` unless the archive fetch is armed
-(`QUARRY_ALLOW_FETCH=1`). `api_token_required` says whether a write needs the token now. `peer` and `build` repeat the container's `ARGUS_PEER`
+(`ARGUS_QUARRY_ALLOW_FETCH=1`). `api_token_required` says whether a write needs the token now. `peer` and `build` repeat the container's `ARGUS_PEER`
 and `ARGUS_BUILD` variables when they are set.
 
 | Endpoint | Returns |
@@ -358,8 +358,8 @@ dataset's licence filter as its licence label.
 ```bash
 # 1. archive the metadata (~45 GB incl. PD12M's CLIP embeddings; resumable; no photos)
 HF_TOKEN=hf_... uv run scripts/fetch_public_domain_metadata.py --root <ARCHIVE_ROOT>
-# 2. point quarry at it and build the search index (DuckDB, under $QUARRY_HOME/cache/archives/)
-export QUARRY_PD12M_DIR=<ARCHIVE_ROOT>/pd12m QUARRY_MEGALITH_DIR=<ARCHIVE_ROOT>/megalith
+# 2. point quarry at it and build the search index (DuckDB, under $ARGUS_QUARRY_HOME/cache/archives/)
+export ARGUS_QUARRY_PD12M_DIR=<ARCHIVE_ROOT>/pd12m ARGUS_QUARRY_MEGALITH_DIR=<ARCHIVE_ROOT>/megalith
 pip install "argus-quarry[cli,archives]"
 argus-quarry archives index
 argus-quarry archives search pd12m --q "harbour boats" --min-short-side 1024
@@ -396,7 +396,7 @@ argus-quarry archives search pd12m --clip-kind photo --clip-era 2000-now --clip-
 - **The names say where the value came from.** `year` is caption-mentioned and `clip_*` is the zero-shot estimate. Facets carry `date_sources` so a UI can label each one. Unscored items (Megalith, or rows past a sample run) are left out by a `clip_*` filter, never guessed.
 - **"Photo, digital era"** is `clip_kind=photo&clip_era=2000-now`, and "pre-digital" is the other five eras. `2000-now` approximates the digital-camera era: consumer digital overtook film around 2003–2005.
 - **Precision** is measured on a held-out half of the 61k caption-dated items, plus collection-level references, in [docs/era-calibration.md](docs/era-calibration.md). Read it before you trust a bucket. In short, photo versus digital holds up: 99.2% of iNaturalist photos read as photo and 2000-now, against 0.3% of historic-archive photos. The finer periods are coarse, with about 62% balanced accuracy.
-- **The run** streams the embeddings a chunk at a time (65,536 rows, about 200 MB), writes each chunk as it goes, and resumes after an interruption. It reads the local float16 copy from `archives index --embeddings` when there is one, else the archived `.npy` files. From the NAS share it scored 1M rows in 40 s, so a full pass takes about 9 minutes plus a 1-minute reindex. Its peak RSS was 3.3 GB, all of it the reindex. Scores live in `$QUARRY_HOME/cache/archives/pd12m.era.parquet`, and every `archives index` joins them back on the embedding row.
+- **The run** streams the embeddings a chunk at a time (65,536 rows, about 200 MB), writes each chunk as it goes, and resumes after an interruption. It reads the local float16 copy from `archives index --embeddings` when there is one, else the archived `.npy` files. From the NAS share it scored 1M rows in 40 s, so a full pass takes about 9 minutes plus a 1-minute reindex. Its peak RSS was 3.3 GB, all of it the reindex. Scores live in `$ARGUS_QUARRY_HOME/cache/archives/pd12m.era.parquet`, and every `archives index` joins them back on the embedding row.
 
 ### Upload year (Megalith)
 
@@ -408,7 +408,7 @@ argus-quarry archives search megalith --upload-year-min 2019 --q "street"
 
 - **It is the upload year, never the year the photo was taken.** Flickr Commons institutions upload 19th-century photographs today, and scanned film is uploaded years after it was shot. The field, the filters (`upload_year_min` / `upload_year_max`) and facets' `date_sources` (`flickr-upload`) all say so.
 - **Accuracy.** Measured against the posted dates of 351 held-out Megalith photos: 87.8% exact year, 94.3% within one year, median error 14 days. It is coarser before 2011 (61% exact). See [docs/flickr-upload-calibration.md](docs/flickr-upload-calibration.md).
-- **The table** is rebuilt by `scripts/calibrate_flickr_upload.py`. It reads upload dates from public Flickr photo pages, keyless, or from `flickr.photos.getInfo` when `QUARRY_FLICKR_API_KEY` is set (Flickr issues keys only to Pro accounts). Rebuild the Megalith index afterwards.
+- **The table** is rebuilt by `scripts/calibrate_flickr_upload.py`. It reads upload dates from public Flickr photo pages, keyless, or from `flickr.photos.getInfo` when `ARGUS_QUARRY_FLICKR_API_KEY` is set (Flickr issues keys only to Pro accounts). Rebuild the Megalith index afterwards.
 
 ### Museum catalogue dates (PD12M, the Met)
 
@@ -450,7 +450,7 @@ argus-quarry archives search pd12m --similar-to <id>
 
 - **The build** streams the 13 `.npy` files once, in chunks, so its memory stays
   bounded (3.4 GB peak on the real archive). It writes an IVF-PQ index (FAISS, 1.3 GB) and a float16
-  copy of the embeddings (19 GB) under `$QUARRY_HOME/cache/archives/`. The copy
+  copy of the embeddings (19 GB) under `$ARGUS_QUARRY_HOME/cache/archives/`. The copy
   is local because a random row read from a NAS share costs about 40 ms, and
   every query rescores its candidates exactly from it. On the real archive the
   build took 13 minutes with 8 threads. A rebuild swaps in atomically, like the metadata index.
@@ -466,7 +466,7 @@ argus-quarry archives search pd12m --similar-to <id>
 - **Text queries** need the OpenAI `clip-vit-large-patch14` text tower, the model
   PD12M's embeddings came from. It loads on the first query (about 10 s and
   0.5 GB, CPU unless CUDA is available) from the Hugging Face cache, or from the path in
-  `QUARRY_CLIP_MODEL`. `similar_to` needs no model.
+  `ARGUS_QUARRY_CLIP_MODEL`. `similar_to` needs no model.
 - A saved slice keeps its `semantic` / `similar_to`, so `archives fetch` lands
   the top `limit` items in ranked order.
 - Megalith publishes no embeddings, so it has no semantic search; computing them
@@ -482,7 +482,7 @@ The server exposes the same thing over HTTP. Every route is `GET` except the fet
 | `GET /archives/{name}/items/{id}` | one item |
 | `GET /archives/{name}/thumb?id=&size=` | WEBP rendered in memory (PD12M), or a 307 to Flickr's own 500px rendition (Megalith) |
 | `GET /archives/{name}/slice?<search filters>&category=&subject=&limit=` | `{slice, matches, will_fetch, command, fetch_allowed}` |
-| `POST /archives/{name}/fetch` (slice JSON body) | NDJSON `start` / `item` / `done` or `error` frames (an `item` frame's `fetched_from` is the URL the bytes came from); **401 without `Authorization: Bearer $ARGUS_QUARRY_API_TOKEN`** (503 with none set, including loopback), checked first; **403 unless `QUARRY_ALLOW_FETCH=1`**, with the slice and CLI command in the body; 409 while another fetch runs |
+| `POST /archives/{name}/fetch` (slice JSON body) | NDJSON `start` / `item` / `done` or `error` frames (an `item` frame's `fetched_from` is the URL the bytes came from); **401 without `Authorization: Bearer $ARGUS_QUARRY_API_TOKEN`** (503 with none set, including loopback), checked first; **403 unless `ARGUS_QUARRY_ALLOW_FETCH=1`**, with the slice and CLI command in the body; 409 while another fetch runs |
 
 ### Megalith mirror
 
@@ -502,7 +502,7 @@ image, roughly 9.4M requests in all. `--rps` (default 20) caps the request rate
 across `--workers` (default 4). Each shard's offsets are saved once that shard is
 done, so an interrupted run picks up at the next unscanned shard, and a shard that
 fails is retried by the next run. The offsets are pinned to the dataset revision
-in the archived `SOURCE.json`. They live under `$QUARRY_HOME/cache/archives/`
+in the archived `SOURCE.json`. They live under `$ARGUS_QUARRY_HOME/cache/archives/`
 (`megalith-mirror/` plus the `megalith-mirror.duckdb` lookup table), and
 `archives status` shows progress.
 
@@ -535,8 +535,8 @@ docker compose --profile gallery up --build   # fetch → pool → publish DATAS
 docker compose --profile curator up --build    # then curate the published images
 ```
 
-> The published tree symlinks back into `QUARRY_HOME/images`. For those links to
-> resolve inside the curator/lens containers, mount `QUARRY_HOME` read-only there
+> The published tree symlinks back into `ARGUS_QUARRY_HOME/images`. For those links to
+> resolve inside the curator/lens containers, mount `ARGUS_QUARRY_HOME` read-only there
 > too, or run `export --copy`.
 
 This repo has no compose file of its own. A compose file that runs the server

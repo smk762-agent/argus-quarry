@@ -6,7 +6,7 @@ index time. Two backends, picked by whether a key is configured:
 - **keyless** (default): the public photo page embeds a ``photo-stats-models`` record per photo
   with its ``datePosted`` (unix seconds). A missing photo's page still lists *other* photos'
   records, so only the record whose ``id`` is the one asked for counts.
-- **API** (``QUARRY_FLICKR_API_KEY``): ``flickr.photos.getInfo``'s ``dates.posted``. Flickr issues
+- **API** (``ARGUS_QUARRY_FLICKR_API_KEY``): ``flickr.photos.getInfo``'s ``dates.posted``. Flickr issues
   keys to Pro accounts only. The key is never logged or put in an error message.
 
 Every request goes through :class:`~argus_quarry.net.NetClient`, so it is paced per source and

@@ -34,9 +34,9 @@ All 9,580,688 Megalith items get an `upload_year`, because the table spans the f
 
 ```bash
 uv run --no-sync python scripts/calibrate_flickr_upload.py \
-    --links "$QUARRY_MEGALITH_DIR/links/data/*.parquet" \
+    --links "$ARGUS_QUARRY_MEGALITH_DIR/links/data/*.parquet" \
     --cache docs/flickr-upload-samples.jsonl --write
 argus-quarry archives index megalith
 ```
 
-Answers already in `--cache` are reused, and new ids are fetched at `--rate` requests per second (default 1). Without a key the dates come from the public photo pages. With `QUARRY_FLICKR_API_KEY` set they come from `flickr.photos.getInfo` (`dates.posted`). Flickr issues API keys only to Pro accounts. The key is held as a secret and never appears in a log line, a repr or an error. The API's `dates.posted` should be the same posted time the page shows. That has not been checked yet, because this table was built keyless.
+Answers already in `--cache` are reused, and new ids are fetched at `--rate` requests per second (default 1). Without a key the dates come from the public photo pages. With `ARGUS_QUARRY_FLICKR_API_KEY` set they come from `flickr.photos.getInfo` (`dates.posted`). Flickr issues API keys only to Pro accounts. The key is held as a secret and never appears in a log line, a repr or an error. The API's `dates.posted` should be the same posted time the page shows. That has not been checked yet, because this table was built keyless.

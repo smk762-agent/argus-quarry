@@ -1,7 +1,7 @@
 """Semantic search over an archive's published image embeddings (PD12M's CLIP ViT-L/14).
 
 An archive that ships embeddings row-aligned with its metadata (``items.pos`` is
-the row) gets a vector index under ``$QUARRY_HOME/cache/archives/``:
+the row) gets a vector index under ``$ARGUS_QUARRY_HOME/cache/archives/``:
 
     <name>.semantic.json            pointer: which build is current, plus its shape
     <name>.semantic.<token>/
@@ -40,6 +40,8 @@ from typing import Any, Protocol
 
 import structlog
 from argus_cortex.fs import safe_join
+
+from argus_quarry.settings import CLIP_MODEL
 
 logger = structlog.get_logger()
 
@@ -486,10 +488,10 @@ def set_text_encoder(encoder: TextEncoder | None) -> None:
 
 
 def get_text_encoder(model: str) -> TextEncoder:
-    """The encoder for ``model``; ``QUARRY_CLIP_MODEL`` may name a local copy of the same weights."""
+    """The encoder for ``model``; ``ARGUS_QUARRY_CLIP_MODEL`` may name a local copy of the same weights."""
     if _encoder_override is not None:
         return _encoder_override
-    model = os.environ.get("QUARRY_CLIP_MODEL", "").strip() or model
+    model = CLIP_MODEL.get() or model
     with _encoder_lock:
         if model not in _encoders:
             logger.info("clip_text_encoder_load", model=model)

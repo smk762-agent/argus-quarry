@@ -1,6 +1,6 @@
 """Megalith-10m — 9.58M Flickr photos marked CC0, Public Domain Mark, Flickr Commons or US Gov.
 
-Archived layout (``QUARRY_MEGALITH_DIR``), as fetched by
+Archived layout (``ARGUS_QUARRY_MEGALITH_DIR``), as fetched by
 ``scripts/fetch_public_domain_metadata.py``:
 
     links/data/*.parquet     url (500px), url_highres (1024px), url_source (photo page)

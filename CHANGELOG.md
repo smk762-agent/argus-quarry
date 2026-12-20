@@ -6,6 +6,8 @@ All notable changes to argus-quarry are recorded here. The format follows [Keep 
 
 ### Changed
 
+- **Variables are now `ARGUS_QUARRY_<NAME>`** (smk762/argus-cortex#409): `QUARRY_*` and `COMMONS_USER_AGENT` are still read, with a deprecation warning, so nothing has to change today. `DATASET_DIR` keeps its name. Every variable can now also come from the Argus suite file, and `.env.example` is generated from the declared list.
+- **argus-cortex 0.23** is required.
 - **Python 3.12 is the floor, and 3.13 the version to run** (`requires-python = ">=3.12"`, was `>=3.11`). The image is built on `python:3.13-slim` (was 3.12), CI tests 3.12 and 3.13, and the release install check covers both. **Migration:** a virtualenv on 3.11 has to be made again (`rm -rf .venv && make dev`).
 
 ### Added
