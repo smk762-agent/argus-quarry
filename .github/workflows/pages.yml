@@ -65,7 +65,7 @@ jobs:
 
       - id: plan
         if: steps.gate.outputs.stale != 'true'
-        uses: smk762/argus-ci/.github/actions/pages-deploy@7e75c0a334a5f1d3daafe35771ddaf3b6887d960 # v1.3.0
+        uses: smk762/argus-ci/.github/actions/pages-deploy@02cc7ae59c58c1136a4e460f4baca9957fd49ff2 # v1.4.0
         with:
           step: check
           prod-from: tag
@@ -102,7 +102,7 @@ jobs:
           OPSEC_DENYLIST_REQUIRED: "1"
 
       - if: steps.plan.outputs.go == 'true'
-        uses: smk762/argus-ci/.github/actions/pages-deploy@7e75c0a334a5f1d3daafe35771ddaf3b6887d960 # v1.3.0
+        uses: smk762/argus-ci/.github/actions/pages-deploy@02cc7ae59c58c1136a4e460f4baca9957fd49ff2 # v1.4.0
         with:
           step: deploy
           environment: ${{ steps.plan.outputs.environment }}
