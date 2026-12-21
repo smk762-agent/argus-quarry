@@ -13,11 +13,14 @@
   "compose-loopback",
   "cortex-copy",
   "cortex-fs-copy",
+  "cortex-private-import",
+  "cortex-util-copy",
   "data-path-join",
   "dockerfile-user-copy",
   "entrypoints-on-top",
   "handler-scans-all",
   "handrolled-health",
+  "inter-path-join",
   "missing-timeout",
   "model-call-bypass",
   "peer-url-fallback",
@@ -27,7 +30,9 @@
   "service-peer-label",
   "sibling-checkout-read",
   "silent-except",
+  "subprocess-timeout",
   "token-compare",
+  "unbounded-read",
   "urllib-scheme-allowlist"
  ],
  "entries": [
@@ -41,6 +46,12 @@
    "rule": "agent-instruction-owners",
    "path": "AGENTS.md",
    "text": "<!-- ai-audit:agent-packs:start -->",
+   "count": 1
+  },
+  {
+   "rule": "cortex-util-copy",
+   "path": "src/argus_quarry/archives/semantic.py",
+   "text": "def _fsync_dir(path: Path) -> None:",
    "count": 1
   },
   {
@@ -83,6 +94,18 @@
    "rule": "entrypoints-on-top",
    "path": "src/argus_quarry/cli.py",
    "text": "\"\"\"argus-quarry CLI (Typer): run / fetch / export / list / stats / verify / subjects / serve / archives.",
+   "count": 1
+  },
+  {
+   "rule": "subprocess-timeout",
+   "path": "scripts/check_changelog.py",
+   "text": "out = subprocess.run([\"git\", \"tag\", \"--list\", \"v*\"], capture_output=True, text=True, check=True).stdout",
+   "count": 1
+  },
+  {
+   "rule": "subprocess-timeout",
+   "path": "scripts/record_tape.py",
+   "text": "return subprocess.run([\"git\", \"-C\", str(ROOT), *args], capture_output=True, text=True, check=True).stdout.strip()",
    "count": 1
   }
  ]

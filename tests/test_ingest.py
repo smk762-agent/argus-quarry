@@ -69,8 +69,8 @@ def test_retried_row_lands_where_its_db_row_says(config):
 def test_short_hash_filename_collision_does_not_overwrite(config, monkeypatch):
     import argus_quarry.ingest as ingest
 
-    real = ingest._sha256_file
-    monkeypatch.setattr(ingest, "_sha256_file", lambda p: "deadbeef" + real(p)[8:])  # same 8-char prefix
+    real = ingest.sha256_file
+    monkeypatch.setattr(ingest, "sha256_file", lambda p: "deadbeef" + real(p)[8:])  # same 8-char prefix
     urls = {"https://img/x1.jpg": make_image_bytes(seed=31), "https://img/x2.jpg": make_image_bytes(seed=32)}
     with ProvenanceStore(config.db_path) as store:
         engine = IngestEngine(config, store, FakeNet(assets=urls))
@@ -498,15 +498,15 @@ def test_a_file_already_at_the_full_hash_name_is_reused_only_if_it_holds_the_sam
 ):
     import argus_quarry.ingest as ingest
 
-    real = ingest._sha256_file
-    monkeypatch.setattr(ingest, "_sha256_file", lambda p: "deadbeef" + real(p)[8:])  # every file shares a short name
+    real = ingest.sha256_file
+    monkeypatch.setattr(ingest, "sha256_file", lambda p: "deadbeef" + real(p)[8:])  # every file shares a short name
     first, second = make_image_bytes(seed=51), make_image_bytes(seed=52)
     urls = {"https://img/a.jpg": first, "https://img/b.jpg": second}
     folder = config.images_dir / "identity" / "Albert_Einstein"
     folder.mkdir(parents=True)
     probe = folder / "probe"
     probe.write_bytes(second)
-    full = f"albert_einstein_1921_commons_{ingest._sha256_file(probe)}.jpg"
+    full = f"albert_einstein_1921_commons_{ingest.sha256_file(probe)}.jpg"
     probe.unlink()
     (folder / full).write_bytes(second if same_bytes else b"someone else's file")
     with ProvenanceStore(config.db_path) as store:

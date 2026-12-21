@@ -33,6 +33,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import structlog
+from argus_cortex.hashing import sha256_file
 from PIL import Image
 
 from argus_quarry.config import QuarryConfig
@@ -107,14 +108,6 @@ def _discard_download(tmp: Path) -> None:
     tmp.unlink(missing_ok=True)
     tmp.with_suffix(tmp.suffix + ".part").unlink(missing_ok=True)
     part_validator_path(tmp).unlink(missing_ok=True)
-
-
-def _sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def _compute_phash(image: Image.Image) -> str | None:
@@ -294,7 +287,7 @@ class IngestEngine:
                 logger.warning("download_failed", url=url, error=str(exc))
                 return IngestOutcome(status="failed", photo_id=photo_id, reason=str(exc))
             if expected_sha256 is not None:
-                actual_sha256 = _sha256_file(tmp)
+                actual_sha256 = sha256_file(tmp)
                 if actual_sha256 != expected_sha256:
                     _discard_download(tmp)
                     logger.warning(
@@ -325,7 +318,7 @@ class IngestEngine:
 
         landed = result.path
         file_size = landed.stat().st_size
-        sha256 = _sha256_file(landed)
+        sha256 = sha256_file(landed)
 
         # 3. Exact-dedup: identical bytes already landed -> no-op.
         dup = self.store.get_by_sha256(sha256)
@@ -354,12 +347,12 @@ class IngestEngine:
         # A crash after the rename and before mark_complete leaves these bytes under the short name
         # with the row still downloading. That file is this download: reuse it. Only a different file
         # that happens to share the short hash gets the full-hash name.
-        if short.exists() and _sha256_file(short) != sha256:
+        if short.exists() and sha256_file(short) != sha256:
             filename = self._pool_filename(record, owner.subject, sha256, landed.suffix, full_hash=True)
         dest = folder / filename
         # The full-hash name is these bytes' own hash, so a file already there is either an orphan of them (a crash
         # after the rename, before the row) and safe to replace, or something else under that name: never overwritten.
-        if dest.exists() and _sha256_file(dest) != sha256:
+        if dest.exists() and sha256_file(dest) != sha256:
             landed.unlink(missing_ok=True)
             self.store.set_status(photo_id, "failed")
             logger.warning("pool_name_taken", path=str(dest))
