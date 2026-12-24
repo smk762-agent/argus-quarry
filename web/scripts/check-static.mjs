@@ -109,6 +109,18 @@ const SCRIPT_LOADS = [
   new RegExp(String.raw`\.setAttribute\s*\(\s*["'\x60](?:src|srcset|href|data|poster|background)["'\x60]\s*,\s*${STR}`, "g"),
 ];
 const DOCUMENT_WRITE = new RegExp(String.raw`\bdocument\.write(?:ln)?\s*\(\s*${STR}`, "g");
+/** Decode an image metadata chunk as UTF-8 and UTF-16 (LE/BE, either byte alignment) so EXIF XP* tags are checked. */
+function metadataText(part) {
+  const views = [part.toString("utf8")];
+  for (const offset of [0, 1]) {
+    const slice = part.subarray(offset, part.length - ((part.length - offset) & 1));
+    if (slice.length >= 2) {
+      views.push(slice.toString("utf16le"));
+      views.push(Buffer.from(slice).swap16().toString("utf16le"));
+    }
+  }
+  return views.join("\n");
+}
 // Image formats are not pattern-scanned as text (their compressed pixels would match `~/x` by chance), but they are
 // parsed, end to end, and every chunk that can carry text (EXIF, XMP, PNG text, ICC profiles, JPEG comments) is
 // scanned with the full patterns. A file that doesn't parse as its extension's format from its first byte to its
@@ -412,9 +424,9 @@ for (const file of files.filter((f) => !lstatSync(f).isSymbolicLink())) {
   } else {
     const raw = denylistHits(text, denylist);
     for (const hit of raw) problems.push(`${file}:${hit.line}: ${hit.kind} (${hit.match})`);
-    // The metadata meets the denylist too: a term in a compressed chunk (zTXt, iCCP, compressed iTXt) never shows in the
-    // raw bytes. A term the raw bytes already showed (an uncompressed chunk) is reported once, from there.
-    const tags = metadata.map((part) => part.toString("utf8")).join("\n");
+    // The metadata meets the denylist too: a term in a compressed chunk (zTXt, iCCP, compressed iTXt) or a UTF-16 EXIF
+    // tag never shows in the raw UTF-8 scan. A term the raw bytes already showed is reported once, from there.
+    const tags = metadata.map(metadataText).join("\n");
     for (const hit of opsecHits(tags, raw.length ? [] : denylist)) problems.push(`${file} (metadata): ${hit.kind} (${hit.match})`);
   }
 }

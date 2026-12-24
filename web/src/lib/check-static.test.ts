@@ -496,4 +496,25 @@ describe("check-static", () => {
     expect(ok).toBe(false);
     expect(stderr).toContain("_headers:2: email address");
   });
+
+  it("refuses UTF-16LE and UTF-16BE private paths and denylist terms in image EXIF/metadata chunks", () => {
+    const jpegWithApp1 = (payload: Buffer) =>
+      Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe1]), Buffer.from([(payload.length + 2) >> 8, (payload.length + 2) & 0xff]), payload, Buffer.from([0xff, 0xd9])]);
+    const utf16be = (text: string) => Buffer.from(text, "utf16le").swap16();
+    const out = exportWith();
+    // EXIF XPComment-style UTF-16LE at even and odd byte alignment, plus UTF-16BE.
+    writeFileSync(join(out, "xp-le-even.jpg"), jpegWithApp1(Buffer.concat([Buffer.from("Exif\0\0"), Buffer.from("/home/alice/build", "utf16le")])));
+    writeFileSync(join(out, "xp-le-odd.jpg"), jpegWithApp1(Buffer.concat([Buffer.from("Exif\0"), Buffer.from("gpu-box-7", "utf16le")])));
+    writeFileSync(join(out, "xp-be.jpg"), jpegWithApp1(Buffer.concat([Buffer.from("Exif\0\0"), utf16be("made on gpu-box-7 in /home/bob/pics")])));
+    writeFileSync(join(out, "xp-webp.webp"), webp(["EXIF", Buffer.concat([Buffer.from("Exif\0\0"), Buffer.from("alice@example.org", "utf16le")])]));
+
+    const { ok, stderr } = check(out, "gpu-box-7");
+    expect(ok).toBe(false);
+    expect(stderr).toContain("xp-le-even.jpg (metadata): home directory path");
+    expect(stderr).toContain("xp-le-odd.jpg (metadata): denylisted term");
+    expect(stderr).toContain("xp-be.jpg (metadata): home directory path");
+    expect(stderr).toContain("xp-be.jpg (metadata): denylisted term");
+    expect(stderr).toContain("xp-webp.webp (metadata): email address");
+    expect(stderr).not.toContain("gpu-box-7");
+  });
 });

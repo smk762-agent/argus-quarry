@@ -151,8 +151,8 @@ def test_a_token_is_accepted_alone_and_never_inside_a_longer_word(before, token,
 
 
 # ── fetchable URLs ──────────────────────────────────────────────────────
-#: What the check documents as never part of a fetchable URL: C0 controls, space, DEL and Unicode whitespace.
-URL_UNSAFE = {chr(c) for c in range(0x21)} | {"\x7f"} | set(WHITESPACE)
+#: What the check documents as never part of a fetchable URL: C0 controls, space, DEL, backslash, and Unicode whitespace.
+URL_UNSAFE = {chr(c) for c in range(0x21)} | {"\x7f", "\\"} | set(WHITESPACE)
 
 _url_piece = st.one_of(
     st.sampled_from(
