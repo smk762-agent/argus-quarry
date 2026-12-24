@@ -154,8 +154,29 @@ def test_the_exif_reader_and_the_model_share_one_set_of_media():
 def test_a_record_refuses_a_url_whose_parsed_form_differs_from_its_text(url):
     from argus_quarry.models import fetchable_url
 
-    with pytest.raises(ValueError, match="control characters or whitespace"):
+    with pytest.raises(ValueError, match="control characters"):
         fetchable_url(url)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        r"http://evil.example\@good.example/",
+        r"https://good.example\foo",
+        r"https://good.example/a\b.jpg",
+    ],
+)
+def test_a_record_refuses_a_url_with_a_backslash(url):
+    from pydantic import ValidationError
+
+    from argus_quarry.models import Alternate, SourceRecord, fetchable_url
+
+    with pytest.raises(ValueError, match="backslash"):
+        fetchable_url(url)
+    with pytest.raises(ValidationError, match="backslash"):
+        SourceRecord(subject="x", remote_url=url, source="s", source_url="https://s", licence="PD")
+    with pytest.raises(ValidationError, match="backslash"):
+        Alternate(remote_url=url, rate_source="m")
 
 
 def test_a_blank_search_falls_back_to_the_name():

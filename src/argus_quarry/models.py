@@ -217,8 +217,10 @@ class Subject(BaseModel):
         return out
 
 
-#: C0 controls, space and DEL, plus the Unicode whitespace a parser may also trim: never part of a fetchable URL.
-_URL_UNSAFE = re.compile(r"[\x00-\x20\x7f\s]")
+#: C0 controls, space, DEL, backslash, and Unicode whitespace: never part of a fetchable URL.
+#: Backslashes are treated as authority/path delimiters by WHATWG/browser parsers while ``urlsplit`` keeps them in
+#: netloc, creating host-confusion parser differentials.
+_URL_UNSAFE = re.compile(r"[\x00-\x20\x7f\s\\]")
 
 
 def fetchable_url(url: str) -> str:
@@ -226,10 +228,10 @@ def fetchable_url(url: str) -> str:
     a bare path) is refused when the record is built, before ingest could try it. Which hosts are public is checked
     where a server-side fetch connects, not here.
 
-    A control character or whitespace anywhere is refused too: ``urlsplit`` drops tabs and newlines and strips a
-    leading control before it parses, so the string it vetted would not be the string a fetcher is handed."""
+    A control character, whitespace, or backslash anywhere is refused too: ``urlsplit`` drops tabs and newlines,
+    strips a leading control, and keeps ``\\`` in netloc, so the string it vetted could differ from a fetcher's."""
     if _URL_UNSAFE.search(url):
-        raise ValueError(f"a URL must not hold control characters or whitespace: {url[:120]!r}")
+        raise ValueError(f"a URL must not hold control characters, whitespace, or backslashes: {url[:120]!r}")
     parts = urlsplit(url)
     if parts.scheme.lower() not in {"http", "https"} or not parts.hostname:
         raise ValueError(f"not an http(s) URL with a host: {url[:120]!r}")

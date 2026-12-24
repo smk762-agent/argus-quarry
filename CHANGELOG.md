@@ -17,6 +17,10 @@ All notable changes to argus-quarry are recorded here. The format follows [Keep 
 
 ### Fixed
 
+- A URL with a backslash is refused: browsers read `\` as `/`, so the host quarry checked could differ from the one
+  fetched.
+- The static export check reads UTF-16 image metadata (EXIF `XP*` tags) too, so a private path or denylisted term there
+  is found.
 - A read-only mount no longer opens the provenance DB as immutable when its `-wal` cannot be checked (a `stat` error, or a path the safety check refuses). Only a missing or empty `-wal` counts as none, so committed rows are never silently left out.
 
 ## [0.6.0] - 2026-12-18
