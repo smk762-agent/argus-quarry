@@ -13,7 +13,7 @@ All notable changes to argus-quarry are recorded here. The format follows [Keep 
 
 ### Added
 
-- Bombadil now explores the hosted demo's static replay (#129). CI runs `web/bombadil/spec.ts` for three minutes on every PR; a violation is reported without failing the job while the spec beds in.
+- Bombadil now explores the hosted demo's static replay (#129). CI runs `web/bombadil/spec.ts` for one minute on every PR and 45 minutes a night; a violation is reported without failing the job while the spec beds in.
 
 ### Fixed
 
