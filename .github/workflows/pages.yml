@@ -4,7 +4,8 @@ name: Deploy demo
 # suite standard (argus-ci README, "pages-deploy"): prod-from: tag, so a v* release tag is production and every dev
 # commit that passed CI deploys to staging (https://dev.argus-quarry.pages.dev, noindex).
 #
-# Needs two repo secrets: CLOUDFLARE_API_TOKEN (Account > Cloudflare Pages > Edit) and CLOUDFLARE_ACCOUNT_ID.
+# Needs two secrets in the cloudflare-pages environment: CLOUDFLARE_API_TOKEN (Account > Cloudflare Pages > Edit) and
+# CLOUDFLARE_ACCOUNT_ID.
 # Without them the run skips with a notice.
 #
 # OPSEC_DENYLIST (required) is the deny-list the build re-checks against: a deploy without it fails.
@@ -30,6 +31,7 @@ jobs:
         (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')) &&
       (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
+    environment: cloudflare-pages
     timeout-minutes: 20
     permissions:
       contents: read
