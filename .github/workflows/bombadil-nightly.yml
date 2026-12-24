@@ -1,0 +1,35 @@
+name: Bombadil nightly
+
+# The long random walk: the spec and build of ci.yml's `bombadil` job, which has one minute on a pull request, for 45
+# minutes on dev. It goes on past a violation, then fails: the run's summary names the property and has the replay
+# commands, and the trace is its artifact. Keep the build inputs in step with ci.yml.
+
+on:
+  schedule:
+    - cron: "37 3 * * *"
+  workflow_dispatch:
+    inputs:
+      time-limit:
+        description: How long Bombadil explores (up to 100m)
+        default: 45m
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bombadil-nightly
+  cancel-in-progress: false
+
+jobs:
+  bombadil:
+    uses: smk762/argus-ci/.github/workflows/bombadil.yml@02cc7ae59c58c1136a4e460f4baca9957fd49ff2 # v1.4.0
+    with:
+      working-directory: web
+      node-version: "22"
+      build-command: npx next build
+      serve-dir: out
+      specification: bombadil/spec.ts
+      bombadil-version: 0.7.10
+      time-limit: ${{ inputs.time-limit || '45m' }}
+      timeout-minutes: 120
+      exit-on-violation: false

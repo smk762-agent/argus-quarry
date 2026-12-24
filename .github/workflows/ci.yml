@@ -109,11 +109,12 @@ jobs:
             && '1' || '0' }}
 
   # Property-based UI testing (Bombadil, #129) through argus-ci's reusable bombadil.yml: it drives a browser around the
-  # demo's static export at random for 3 minutes and checks web/bombadil/spec.ts in every state. Built with `next build`
+  # demo's static export at random for 1 minute and checks web/bombadil/spec.ts in every state. Built with `next build`
   # alone, without the CSP step: Bombadil rewrites inline scripts to instrument them, so their sha256 hashes stop
   # matching, the hash CSP blocks them and React never hydrates. The CSP build itself is the `web` job's. Switch to
   # `npm run build` once bombadil.yml passes `instrument-javascript: files` through.
   # continue-on-error while the spec beds in (about two weeks of runs without a spurious failure).
+  # The long run is bombadil-nightly.yml: 45 minutes, every night.
   bombadil:
     uses: smk762/argus-ci/.github/workflows/bombadil.yml@02cc7ae59c58c1136a4e460f4baca9957fd49ff2 # v1.4.0
     with:
@@ -122,7 +123,7 @@ jobs:
       build-command: npx next build
       serve-dir: out
       specification: bombadil/spec.ts
-      time-limit: 3m
+      time-limit: 1m
       bombadil-version: 0.7.10
       continue-on-error: true
 
